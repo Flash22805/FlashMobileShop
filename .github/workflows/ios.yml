@@ -1,0 +1,44 @@
+name: iOS Xcode project export
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'scenes/**'
+      - 'scripts/**'
+      - '.github/workflows/ios.yml'
+jobs:
+  export-ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.4.1 and export templates
+        shell: bash
+        run: |
+          set -euxo pipefail
+          curl -fL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_macos.universal.zip
+          unzip -q godot.zip
+          GODOT_BIN="$PWD/Godot.app/Contents/MacOS/Godot"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
+          curl -fL --retry 3 -o templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          unzip -q templates.tpz
+          cp -R templates/. "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
+      - name: Import and export unsigned Xcode project
+        shell: bash
+        run: |
+          set -euxo pipefail
+          "$GODOT_BIN" --headless --path . --editor --quit
+          mkdir -p build
+          "$GODOT_BIN" --headless --path . --export-release "iOS" build/FlashMobileShop.ipa
+          find build -maxdepth 4 -type f | head -60
+      - name: Upload iOS Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlashMobileShop-iOS-Xcode-project
+          path: build/
+          if-no-files-found: error
+          retention-days: 7
