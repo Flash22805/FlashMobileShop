@@ -1,0 +1,88 @@
+name: Validate project preparation
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".agents/skills/**"
+      - "AGENTS.md"
+      - "README.md"
+      - "PROGRESS.md"
+      - "docs/PROJECT_BRIEF.md"
+      - ".github/workflows/validate-preparation.yml"
+  pull_request:
+    paths:
+      - ".agents/skills/**"
+      - "AGENTS.md"
+      - "README.md"
+      - "PROGRESS.md"
+      - "docs/PROJECT_BRIEF.md"
+      - ".github/workflows/validate-preparation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install frontmatter parser
+        run: python -m pip install --disable-pip-version-check PyYAML
+
+      - name: Validate project preparation files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          root = Path(".")
+          expected_skills = (
+              "godot-4-game-development",
+              "blender-3d-asset-production",
+              "realistic-smartphone-repair",
+              "mobile-3d-optimization",
+              "ios-github-actions-build",
+              "liquid-glass-ui",
+              "game-qa-testing",
+              "game-development-studio-integration",
+          )
+          required_files = (
+              root / "AGENTS.md",
+              root / "README.md",
+              root / "PROGRESS.md",
+              root / "docs" / "PROJECT_BRIEF.md",
+          )
+
+          missing = [str(path) for path in required_files if not path.is_file()]
+          if missing:
+              raise SystemExit("Missing preparation files: " + ", ".join(missing))
+
+          for name in expected_skills:
+              path = root / ".agents" / "skills" / name / "SKILL.md"
+              if not path.is_file():
+                  raise SystemExit(f"Missing skill: {path}")
+              content = path.read_text(encoding="utf-8")
+              parts = content.split("---", 2)
+              if len(parts) != 3 or parts[0].strip():
+                  raise SystemExit(f"Invalid YAML frontmatter delimiters: {path}")
+              frontmatter = yaml.safe_load(parts[1])
+              if not isinstance(frontmatter, dict):
+                  raise SystemExit(f"Frontmatter must be a YAML mapping: {path}")
+              if frontmatter.get("name") != name:
+                  raise SystemExit(f"Skill name does not match its folder: {path}")
+              if not isinstance(frontmatter.get("description"), str) or not frontmatter["description"].strip():
+                  raise SystemExit(f"Skill description is empty: {path}")
+              body = parts[2].lower()
+              if "## procedure" not in body or "## completion criteria" not in body:
+                  raise SystemExit(f"Skill needs procedures and completion criteria: {path}")
+              print(f"Validated {path}")
+          PY

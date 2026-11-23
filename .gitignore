@@ -1,0 +1,14 @@
+# Godot editor cache and generated imports
+.godot/
+
+# Local tool downloads and portable tool installations
+/tools/downloads/
+/.tools/
+
+# Temporary exports and build output
+/exports/
+/build/
+/dist/
+*.log
+*.tmp
+
