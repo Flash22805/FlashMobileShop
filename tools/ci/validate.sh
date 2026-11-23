@@ -7,7 +7,15 @@ python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/import.log" --timeout 600 -- \
   "$GODOT_BIN" --headless --path . --editor --import
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/resources.log" --timeout 120 -- \
   python3 tools/ci/check_resources.py .
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/geometry-tools.log" --timeout 60 -- \
+  python3 -c "from tools.art.validate_glb import validate; validate('repair_tools', 12000)"
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/tests.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_tests.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/backend.log" --timeout 120 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_backend.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/pointer.log" --timeout 240 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_pointer.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/customer-routes.log" --timeout 180 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_customer_routes.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/launch.log" --timeout 120 -- \
-  "$GODOT_BIN" --headless --path . --quit-after 120
+  "$GODOT_BIN" --headless --path . --quit-after 120 -- --test-mode --test-slot=ci-launch

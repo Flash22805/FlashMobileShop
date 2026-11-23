@@ -1,27 +1,31 @@
 # FLASHMOBILE SHOP
 
-FlashMobile Shop is planned as a portrait 3D shop, smartphone repair, and business simulator for iOS, with iPhone 13 as the primary target.
+A portrait 3D mobile-shop and repair game in development for iOS, targeting iPhone 13.
 
-## Current status
+## Current slice
 
-Stage 1, the visual foundation, is reviewed and has a successful unsigned iOS build. The shop, phone, and customer are detailed 3D assets; the reviewed employee wears the Flash costume with an eye mask. Godot 4.5.2 import/resource validation, 76 foundation checks, and headless launch passed in CI. The first Stage 2 battery-repair job is in progress and has not yet been reviewed or verified.
+The reviewed shop contains detailed original models, an animated customer and a Flash-costumed employee. The first Astra One battery job now has physical part/tool gestures, eight independently handled screws, diagnosis, replacement, reassembly, QC/rework, payment, stock and persistent saves. RU/EN controls, pause, camera orbit/zoom and phone inspection are available.
 
-The project is not a complete game. No physical iPhone playtest or performance result is claimed. The successful IPA artifact is unsigned. See [PROGRESS.md](PROGRESS.md) for build artifacts, exact verification evidence, and Stage 2 acceptance criteria. Reviewed desktop captures: [shop](docs/previews/godot_shop.png) and [phone inspection](docs/previews/godot_phone.png). The original brief is preserved in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
+A compatible battery costs 1,500 in-game rubles and the completed service pays 4,200. Starting at 150,000, a normal first job ends at **152,700**. Wrong parts/tools, skipped steps and repeated payments are rejected. This is one repair slice; the game is not finished.
 
-## Planned stages
+## Play locally
 
-1. **Complete:** Establish and review the visual foundation: detailed shop, phone, workbench, customer, and employee.
-2. **In progress:** Implement and verify the first physical-gesture repair loop, ordered repair state, customer payment, and versioned atomic save/recovery.
-3. Expand inventory, customers, economy, and shop progression.
-4. Polish animation, sound, UI, performance, and testing.
-5. Export and validate iOS artifacts with GitHub Actions.
+Open `project.godot` in **Godot 4.5.2**, or run the installed portable engine:
 
-## Run locally
+```powershell
+& .tools/godot-4.5.2/Godot_v4.5.2-stable_win64_console.exe --path .
+```
 
-Launch the project with Godot 4.5.2: `Godot_v4.5.2-stable_win64.exe --path .`
+Tap/click the floor to walk; drag background to orbit, pinch/wheel to zoom. Accept the customer's offer, walk to the bench and enter repair. Tap a tool to select it; drag the meter/parts and turn each screw as instructed. Buy the compatible spare, reassemble, pass QC and issue the phone. Pause offers save/load, cancel and new game.
 
-Run the project checks with Godot 4.5.2: `Godot_v4.5.2-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd`
+Reviewed desktop repair capture: [battery replacement](docs/previews/godot_repair_battery_removed.png).
 
-## Development tools and assets
+## Verification and builds
 
-Portable Godot and Blender installations, if present on a developer machine, live under the ignored `.tools` directory. They are not source deliverables and must not be committed. Asset validation does not establish third-party usage rights; any third-party assets need a suitable license.
+[PROGRESS.md](PROGRESS.md) records exact checks, known limits, reviewed commits and the next task. [GitHub Actions iOS builds](https://github.com/Flash22805/FlashMobileShop/actions/workflows/ios.yml) produce an Xcode project and verified unsigned IPA after successful export and compilation. The new repair implementation is awaiting its release CI gate; previous successful IPAs contain the visual foundation. External signing is required. No physical-device performance result is claimed.
+
+Standalone checks use Godot 4.5.2 with `--headless --path . --script` and `res://tests/run_tests.gd`, `run_backend.gd`, `run_pointer.gd`, or `run_customer_routes.gd`. Test scenes use isolated save slots. Linux and iOS CI share [validate.sh](tools/ci/validate.sh).
+
+## Sources
+
+[Original brief](docs/PROJECT_BRIEF.md), [asset handoff/provenance](docs/ASSETS.md), [repair tools](docs/REPAIR_TOOLS.md). Models retain reproducible Blender sources. Existing font license/attribution is included. `.tools`, `.godot` and exported builds are local generated files and are not source deliverables.

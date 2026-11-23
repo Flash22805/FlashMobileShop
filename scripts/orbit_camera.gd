@@ -9,6 +9,7 @@ var max_distance: float = 22.0
 var reduced_motion: bool = false
 var inspection: bool = false
 func configure(center: Vector3, radius: float, phone: bool = false) -> void:
+ projection = Camera3D.PROJECTION_PERSPECTIVE
  target = center
  inspection = phone
  yaw = 0.2 if not phone else 0.25
@@ -26,6 +27,9 @@ func orbit(delta: Vector2) -> void:
  pitch = clampf(pitch + delta.y * 0.004, -1.42 if inspection else 0.15, 1.42)
  _update_pose()
 func zoom(amount: float) -> void:
+ if projection == Camera3D.PROJECTION_ORTHOGONAL:
+  size = clampf(size * exp(amount), 1.9, 2.5)
+  return
  distance = clampf(distance * exp(amount), min_distance, max_distance)
  _update_pose()
 func _update_pose() -> void:
