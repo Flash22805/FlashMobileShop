@@ -39,17 +39,21 @@ var incorrect_tag: Label3D
 var original_part_transforms: Dictionary = {}
 var connector_home: Vector3 = Vector3.ZERO
 var tray_center: Vector3 = Vector3(2.38, 1.055, -3.42)
+var camera_aspect_scale: float = 1.0
+var original_zoom_bounds: Array[float] = []
 
 func build(phone_view: PhoneInspection, shop: ShopEnvironment, view_camera: ShopOrbitCamera, session: RepairController) -> void:
  phone = phone_view
  environment = shop
  camera = view_camera
  controller = session
+ get_viewport().size_changed.connect(_resize_camera)
  for mesh in environment.meshes: shop_visibility[mesh.get_path()] = mesh.visible
  _build_tools()
  # Preserve the original detailed phone and holder.
 
 func enter() -> void:
+ original_zoom_bounds = [camera.min_orthographic_size, camera.max_orthographic_size]
  phone.reset_parts_to_authored_pose()
  active = true
  busy = false
@@ -72,6 +76,9 @@ func enter() -> void:
  hint_changed.emit("repair_select_tool")
 
 func exit() -> void:
+ if active:
+  camera.min_orthographic_size = original_zoom_bounds[0]
+  camera.max_orthographic_size = original_zoom_bounds[1]
  generation += 1
  if action_tween != null and action_tween.is_running(): action_tween.kill()
  action_tween = null
@@ -434,7 +441,9 @@ func _mat_surface() -> float:
 
 func _position_camera() -> void:
  camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+ camera_aspect_scale = 1.0
  camera.size = 2.25
+ _resize_camera()
  camera.target = _mat_center() + Vector3(0, 0, 0.06)
  camera.inspection = true
  camera.near = 0.01
@@ -446,6 +455,18 @@ func _position_camera() -> void:
  camera.distance = 1.8
  camera._update_pose()
  tray_center = _tray_point(0)
+
+func _resize_camera() -> void:
+ if not active: return
+ var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+ if viewport_size.x <= 0.0 or viewport_size.y <= 0.0: return
+ # Keep the authored 720x1280 horizontal framing as expand adds vertical space.
+ # Rescale the current zoom too, so resizing preserves the player's zoom level.
+ var aspect_scale: float = maxf(1.0, (viewport_size.y / viewport_size.x) / (1280.0 / 720.0))
+ camera.min_orthographic_size = 1.9 * aspect_scale
+ camera.max_orthographic_size = 2.5 * aspect_scale
+ camera.size = clampf(camera.size / camera_aspect_scale * aspect_scale, camera.min_orthographic_size, camera.max_orthographic_size)
+ camera_aspect_scale = aspect_scale
 
 func _layout_tools() -> void:
  var index: int = 0

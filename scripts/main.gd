@@ -198,6 +198,7 @@ func _bench_action() -> void:
 
 func _save_camera_pose() -> void:
  shop_pose = {"target": camera.target, "yaw": camera.yaw, "pitch": camera.pitch, "distance": camera.distance, "min": camera.min_distance, "max": camera.max_distance, "projection": camera.projection, "size": camera.size, "near": camera.near, "far": camera.far, "inspection": camera.inspection}
+ shop_pose["transform"] = camera.transform
 
 func enter_repair_workspace() -> void:
  if inspection or workspace == null or session.domain.order.is_empty(): return
@@ -284,7 +285,7 @@ func _restore_shop_camera() -> void:
  camera.near = shop_pose.near
  camera.far = shop_pose.far
  camera.inspection = shop_pose.inspection
- camera._update_pose()
+ camera.transform = shop_pose.transform
 
 func _on_back() -> void:
  if hud.phone_mode: exit_inspection()

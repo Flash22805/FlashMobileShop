@@ -8,6 +8,8 @@ var min_distance: float = 5.0
 var max_distance: float = 22.0
 var reduced_motion: bool = false
 var inspection: bool = false
+var min_orthographic_size: float = 1.9
+var max_orthographic_size: float = 2.5
 func configure(center: Vector3, radius: float, phone: bool = false) -> void:
  projection = Camera3D.PROJECTION_PERSPECTIVE
  target = center
@@ -28,7 +30,7 @@ func orbit(delta: Vector2) -> void:
  _update_pose()
 func zoom(amount: float) -> void:
  if projection == Camera3D.PROJECTION_ORTHOGONAL:
-  size = clampf(size * exp(amount), 1.9, 2.5)
+  size = clampf(size * exp(amount), min_orthographic_size, max_orthographic_size)
   return
  distance = clampf(distance * exp(amount), min_distance, max_distance)
  _update_pose()

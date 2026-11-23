@@ -66,6 +66,62 @@ func safe_helpers() -> void:
  check(ShopHUD.logical_safe_rect(Rect2i(), Vector2i.ZERO, Vector2i.ZERO, Transform2D.IDENTITY, viewport) == viewport, "invalid safe area fallback")
  check(ShopHUD.logical_safe_rect(Rect2i(-20, -20, 2000, 2000), Vector2i.ZERO, Vector2i.ZERO, Transform2D.IDENTITY, viewport) == viewport, "safe area clipped to viewport")
 
+func camera_snapshot() -> Dictionary:
+ var result: Dictionary = {}
+ for key in ["transform", "target", "yaw", "pitch", "distance", "min_distance", "max_distance", "projection", "size", "near", "far", "inspection", "min_orthographic_size", "max_orthographic_size"]:
+  result[key] = game.camera.get(key)
+ return result
+
+func repair_visual_bounds(label: String) -> void:
+ var hud: ShopHUD = game.hud
+ var top: float = hud.balance_label.get_parent().get_parent().get_global_rect().end.y
+ var bottom: float = hud.status.get_parent().get_parent().get_global_rect().position.y
+ var safe_rect: Rect2 = hud.safe_content_rect
+ var usable := Rect2(safe_rect.position.x, top, safe_rect.size.x, bottom - top)
+ var nodes: Array[Node3D] = []
+ for tool in game.workspace.tool_nodes.values(): nodes.append(tool)
+ check(nodes.size() == 5, label + " all five tools checked")
+ nodes.append(game.phone)
+ nodes.append(game.phone.find_part("BackCover"))
+ nodes.append(game.phone.find_part("Battery"))
+ nodes.append(game.workspace.replacement_battery)
+ nodes.append(game.workspace.wrong_battery)
+ for node in nodes:
+  check(node != null and node.is_visible_in_tree(), label + " visible repair mesh")
+  if node != null:
+   var bounds: Rect2 = game.workspace._projected_bounds(node)
+   check(usable.encloses(bounds), label + " full visual bounds in safe HUD-free band: " + str(node.name))
+
+func repair_aspect_checks() -> void:
+ var camera: ShopOrbitCamera = game.camera
+ var saved_order: Dictionary = game.session.domain.order.duplicate(true)
+ # Presentation fixture includes parked cover/battery and both spare families.
+ game.session.domain.order["cover_removed"] = true
+ game.session.domain.order["battery_removed"] = true
+ game.workspace.rebuild_from_state()
+ for dimensions in [Vector2i(390, 844), Vector2i(720, 1280), Vector2i(320, 740), Vector2i(390, 844)]:
+  root.size = dimensions
+  await settle()
+  var viewport_size: Vector2 = root.get_visible_rect().size
+  var factor: float = maxf(1.0, (viewport_size.y / viewport_size.x) / (1280.0 / 720.0))
+  check(is_equal_approx(camera.size, 2.25 * factor), str(dimensions) + " default framing survives resize")
+  repair_visual_bounds(str(dimensions))
+  camera.zoom(-100.0)
+  check(is_equal_approx(camera.size, 1.9 * factor), str(dimensions) + " minimum zoom bounded")
+  root.size = Vector2i(720, 1280) if dimensions != Vector2i(720, 1280) else Vector2i(390, 844)
+  await settle()
+  var resized: Vector2 = root.get_visible_rect().size
+  var resized_factor: float = maxf(1.0, (resized.y / resized.x) / (1280.0 / 720.0))
+  check(is_equal_approx(camera.size, 1.9 * resized_factor), "resize preserves minimum zoom")
+  camera.zoom(100.0)
+  check(is_equal_approx(camera.size, 2.5 * resized_factor), "maximum zoom bounded after resize")
+  root.size = dimensions
+  await settle()
+  check(is_equal_approx(camera.size, 2.5 * factor), "resize preserves maximum zoom")
+  camera.size = 2.25 * factor
+ game.session.domain.order = saved_order
+ game.workspace.rebuild_from_state()
+
 func run() -> void:
  check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project uses expanding aspect")
  check(Input.emulate_mouse_from_touch, "project enables mouse from touch")
@@ -159,13 +215,21 @@ func run() -> void:
  game.hud.action.set_meta("near_bench", true)
  game.hud.refresh()
  await settle()
+ var original_camera: Dictionary = camera_snapshot()
  await press(game.hud.action)
  check(counts.bench_requested == 1 and game.workspace.active, "bench touch enters repair")
  layout("repair")
  await press(game.hud.purchase_button)
  check(counts.battery_purchase_requested == 1 and game.session.domain.cash == 148500 and game.session.domain.inventory[RepairDomain.BATTERY_ID] == 1, "purchase stock and cash once")
+ await repair_aspect_checks()
  await press(game.hud.back)
  check(counts.back_requested == 1 and not game.workspace.active, "back exits repair")
+ check(camera_snapshot() == original_camera, "repair exit restores exact original camera state")
+ root.size = Vector2i(720, 1280)
+ await settle()
+ check(camera_snapshot() == original_camera, "resize after repair leaves restored camera unchanged")
+ root.size = Vector2i(390, 844)
+ await settle()
  await press(game.hud.pause_button)
  await press(game.hud.cancel_button)
  check(counts.cancel_order_requested == 1 and game.session.domain.order.phase == "cancelled", "pause cancel order once")
