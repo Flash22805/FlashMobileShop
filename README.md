@@ -4,9 +4,9 @@ FlashMobile Shop is planned as a portrait 3D shop, smartphone repair, and busine
 
 ## Current status
 
-This repository is in Stage 0 preparation. It is not a playable game: there is no Godot project, gameplay code, imported game asset set, or iOS build yet. The current work establishes project instructions, reusable Codex skills, tool availability, and the project brief. Local preparation changes are uncommitted and awaiting review.
+Stage 0 preparation has been reviewed, committed, pushed, and passed its GitHub Actions preparation workflow. Stage 1 visual foundation is in progress. The project is not a completed or playable game, and no IPA is claimed. A partial visual foundation and editable UI layout frames exist; the shop, phone, and customer assets and scene validation remain in progress.
 
-See [PROGRESS.md](PROGRESS.md) for verified environment details and the next task. The complete source brief is preserved in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
+See [PROGRESS.md](PROGRESS.md) for verified environment details, preparation evidence, and the exact Stage 1 acceptance task. The complete source brief is preserved in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
 
 ## Planned stages
 
