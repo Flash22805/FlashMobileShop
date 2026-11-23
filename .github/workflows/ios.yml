@@ -35,7 +35,7 @@ jobs:
           mkdir -p build
           # Godot's iOS exporter validates an Apple Team ID even for Xcode-only export.
           # Use an ephemeral project-only preset and expose validation diagnostics.
-          "$GODOT_BIN" --headless --verbose --path . --export-debug "iOS" build/FlashMobileShop.zip
+          "$GODOT_BIN" --headless --verbose --path . --export-debug "iOS" build/FlashMobileShop.ipa
           find build -maxdepth 4 -type f | head -60
       - name: Upload iOS Xcode project
         uses: actions/upload-artifact@v4
