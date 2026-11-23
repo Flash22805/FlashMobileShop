@@ -19,5 +19,3 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 
-[application]
-config/description="Isometric mobile phone kiosk simulator"
