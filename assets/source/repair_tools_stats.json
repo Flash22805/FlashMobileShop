@@ -1,0 +1,335 @@
+{
+  "asset": "original close-repair tool set",
+  "blender_version": "4.5.16 LTS",
+  "units": "meters",
+  "source_axes": "Blender Z-up; tools lie in XY with +Z top surface",
+  "glb_axes": "glTF Y-up; tools lie in XZ with +Y top surface",
+  "source_file": "assets/source/repair_tools.blend",
+  "glb_file": "assets/models/repair_tools.glb",
+  "preview_file": "docs/previews/repair_tools.png",
+  "source_mesh_objects": 34,
+  "source_triangle_count": 11790,
+  "glb_bytes": 269856,
+  "render_only_geometry_exported": false,
+  "glb_mesh_nodes": 34,
+  "glb_unique_meshes": 34,
+  "glb_triangles_instances": 11790,
+  "glb_material_count": 8,
+  "embedded_images": 0,
+  "external_uris": 0,
+  "limits": {
+    "triangles_max": 12000,
+    "mesh_nodes_max": 60,
+    "materials_max": 9
+  },
+  "validator": "tools/art/validate_glb.py universal geometry/accessor/normal/embedded checks plus exact tool groups, pivots, bounds and ownership",
+  "roundtrip": "retained blend reopened; GLB imported into fresh empty Blender scene; five exact roots, zero GLB pivots and dimensions checked",
+  "source_groups": {
+    "ToolPH000": {
+      "layout_translation_blender_m": [
+        -0.15,
+        0.08,
+        0.0
+      ],
+      "pivot": "grip center",
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.061,
+          -0.00805,
+          -0.0082
+        ],
+        "max_m": [
+          0.0365,
+          0.00805,
+          0.0082
+        ],
+        "size_m": [
+          0.0975,
+          0.0161,
+          0.0164
+        ]
+      },
+      "mesh_children": 7
+    },
+    "ToolSpudger": {
+      "layout_translation_blender_m": [
+        0.015,
+        0.08,
+        0.0
+      ],
+      "pivot": "grip center",
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.071,
+          -0.0044,
+          -0.00245
+        ],
+        "max_m": [
+          0.071,
+          0.0044,
+          0.00245
+        ],
+        "size_m": [
+          0.142,
+          0.0088,
+          0.0049
+        ]
+      },
+      "mesh_children": 2
+    },
+    "ToolPlasticPick": {
+      "layout_translation_blender_m": [
+        0.175,
+        0.075,
+        0.0
+      ],
+      "pivot": "geometric/body center",
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.017247,
+          -0.018435,
+          -0.00065
+        ],
+        "max_m": [
+          0.017247,
+          0.018435,
+          0.00082
+        ],
+        "size_m": [
+          0.034493,
+          0.03687,
+          0.00147
+        ]
+      },
+      "mesh_children": 2
+    },
+    "ToolTweezers": {
+      "layout_translation_blender_m": [
+        -0.115,
+        -0.08,
+        0.0
+      ],
+      "pivot": "grip center",
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.00048,
+          -0.003791,
+          -0.000669
+        ],
+        "max_m": [
+          0.125016,
+          0.003791,
+          0.000676
+        ],
+        "size_m": [
+          0.125496,
+          0.007581,
+          0.001345
+        ]
+      },
+      "mesh_children": 3
+    },
+    "ToolMeter": {
+      "layout_translation_blender_m": [
+        0.115,
+        -0.08,
+        0.0
+      ],
+      "pivot": "geometric/body center",
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.054785,
+          -0.091004,
+          -0.007
+        ],
+        "max_m": [
+          0.054785,
+          0.054,
+          0.01085
+        ],
+        "size_m": [
+          0.10957,
+          0.145004,
+          0.01785
+        ]
+      },
+      "mesh_children": 20
+    }
+  },
+  "glb_groups": {
+    "ToolPH000": {
+      "root_translation_imported_blender_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.061,
+          -0.00805,
+          -0.0082
+        ],
+        "max_m": [
+          0.0365,
+          0.00805,
+          0.0082
+        ],
+        "size_m": [
+          0.0975,
+          0.0161,
+          0.0164
+        ]
+      },
+      "mesh_children": 7,
+      "child_names": [
+        "PH000_ActualCrossBit",
+        "PH000_CapIndex",
+        "PH000_FrontFerrule",
+        "PH000_KnurledGrip",
+        "PH000_RearFerrule",
+        "PH000_RotaryCap",
+        "PH000_Shaft"
+      ]
+    },
+    "ToolSpudger": {
+      "root_translation_imported_blender_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.071,
+          -0.0044,
+          -0.00245
+        ],
+        "max_m": [
+          0.071,
+          0.0044,
+          0.00245
+        ],
+        "size_m": [
+          0.142,
+          0.0088,
+          0.0049
+        ]
+      },
+      "mesh_children": 2,
+      "child_names": [
+        "Spudger_BeveledDualTipBody",
+        "Spudger_GripFlutes"
+      ]
+    },
+    "ToolPlasticPick": {
+      "root_translation_imported_blender_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.017247,
+          -0.018435,
+          -0.00065
+        ],
+        "max_m": [
+          0.017247,
+          0.018435,
+          0.00082
+        ],
+        "size_m": [
+          0.034493,
+          0.03687,
+          0.00147
+        ]
+      },
+      "mesh_children": 2,
+      "child_names": [
+        "PlasticPick_ChamferedRoundedTriangle",
+        "PlasticPick_GripBeads"
+      ]
+    },
+    "ToolTweezers": {
+      "root_translation_imported_blender_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.00048,
+          -0.003791,
+          -0.000669
+        ],
+        "max_m": [
+          0.125016,
+          0.003791,
+          0.000676
+        ],
+        "size_m": [
+          0.125496,
+          0.007581,
+          0.001345
+        ]
+      },
+      "mesh_children": 3,
+      "child_names": [
+        "Tweezers_LowerJaw",
+        "Tweezers_SpringBow",
+        "Tweezers_UpperJaw"
+      ]
+    },
+    "ToolMeter": {
+      "root_translation_imported_blender_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_local_blender_z_up": {
+        "min_m": [
+          -0.054785,
+          -0.091004,
+          -0.007
+        ],
+        "max_m": [
+          0.054785,
+          0.054,
+          0.01085
+        ],
+        "size_m": [
+          0.10957,
+          0.145004,
+          0.01785
+        ]
+      },
+      "mesh_children": 20,
+      "child_names": [
+        "MeterLeadCable.Black",
+        "MeterLeadCable.Red",
+        "MeterProbe.Black_Grip",
+        "MeterProbe.Black_SteelTip",
+        "MeterProbe.Red_Grip",
+        "MeterProbe.Red_SteelTip",
+        "Meter_COM_BlackSocket",
+        "Meter_ContouredCase",
+        "Meter_DialMetalRing",
+        "Meter_DialMode",
+        "Meter_DialPointer",
+        "Meter_DialScaleTicks",
+        "Meter_DialSelector",
+        "Meter_DialSelectorRim",
+        "Meter_DisplayBezel",
+        "Meter_LCDGlass",
+        "Meter_LCDMode",
+        "Meter_LCDVoltage",
+        "Meter_PortRims",
+        "Meter_VRedSocket"
+      ]
+    }
+  },
+  "reproduction": [
+    ".tools/blender-4.5.16/blender-4.5.16-windows-x64/blender.exe -b -t 4 --python tools/art/generate_repair_tools.py",
+    ".tools/blender-4.5.16/blender-4.5.16-windows-x64/blender.exe -b -t 4 --python tools/art/generate_repair_tools.py -- --roundtrip"
+  ],
+  "third_party_provenance": "Original geometry. Inter is the existing licensed project font; see assets/source/typography/OFL-1.1.txt and NOTICE.txt. No bitmap/external textures."
+}
