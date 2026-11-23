@@ -1,0 +1,20 @@
+{
+  "triangles_source": 11988,
+  "mesh_objects": 75,
+  "materials": [
+    "Champagne brushed metal",
+    "Cobalt blue",
+    "Eye white",
+    "Fabric navy",
+    "Fabric olive",
+    "Hair espresso",
+    "Iris brown",
+    "Paper ivory",
+    "Screen black glass",
+    "Shoe chalk",
+    "Skin warm",
+    "Terracotta"
+  ],
+  "material_count": 12,
+  "blender": "4.5.16 LTS"
+}

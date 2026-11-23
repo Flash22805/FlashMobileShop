@@ -1,0 +1,31 @@
+{
+  "triangles_source": 95572,
+  "mesh_objects": 816,
+  "materials": [
+    "Champagne brushed metal",
+    "Cobalt blue",
+    "Display blue",
+    "Glass clear",
+    "Glass edge",
+    "Graphite rubber",
+    "Grout",
+    "Hair espresso",
+    "Ice blue LED",
+    "Leaves jade",
+    "Leaves sage",
+    "Navy enamel",
+    "Optical lens",
+    "Paper ivory",
+    "Phone midnight ceramic",
+    "Phone silver titanium",
+    "Plaster",
+    "Porcelain warm",
+    "Screen black glass",
+    "Terracotta",
+    "Walnut",
+    "Walnut light",
+    "Warm LED"
+  ],
+  "material_count": 23,
+  "blender": "4.5.16 LTS"
+}

@@ -1,0 +1,19 @@
+{
+  "triangles_source": 11030,
+  "mesh_objects": 68,
+  "materials": [
+    "Champagne brushed metal",
+    "Eye white",
+    "Flash emblem white",
+    "Flash gold",
+    "Flash suit red",
+    "Flash suit shadow",
+    "Hair espresso",
+    "Iris brown",
+    "Screen black glass",
+    "Skin warm",
+    "Terracotta"
+  ],
+  "material_count": 11,
+  "blender": "4.5.16 LTS"
+}

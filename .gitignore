@@ -15,3 +15,8 @@
 # Python bytecode and test caches
 __pycache__/
 *.py[cod]
+
+# Generated capture output and Godot import metadata
+/tools/capture/output/
+/docs/**/*.import
+/assets/source/**/*.import

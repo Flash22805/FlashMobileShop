@@ -1,0 +1,67 @@
+{
+  "phone": {
+    "source_reopened": true,
+    "glb_reimported": true,
+    "meshes": 90,
+    "importer_bone_gizmos_excluded": [],
+    "bounds_min_blender_m": [
+      -0.03759999945759773,
+      -0.07838000357151031,
+      -0.006004999857395887
+    ],
+    "bounds_max_blender_m": [
+      0.03759999945759773,
+      0.07800000160932541,
+      0.004350000061094761
+    ],
+    "size_blender_m": [
+      0.07519999891519547,
+      0.15638000518083572,
+      0.010354999918490648
+    ]
+  },
+  "shop": {
+    "source_reopened": true,
+    "glb_reimported": true,
+    "meshes": 816,
+    "importer_bone_gizmos_excluded": [],
+    "bounds_min_blender_m": [
+      -4.170000076293945,
+      -4.625,
+      -0.2549999952316284
+    ],
+    "bounds_max_blender_m": [
+      4.125,
+      4.625,
+      3.3524999618530273
+    ],
+    "size_blender_m": [
+      8.295000076293945,
+      9.25,
+      3.6074999570846558
+    ]
+  },
+  "customer": {
+    "source_reopened": true,
+    "glb_reimported": true,
+    "meshes": 75,
+    "importer_bone_gizmos_excluded": [
+      "Icosphere"
+    ],
+    "bounds_min_blender_m": [
+      -0.3826447129249573,
+      -0.2019999921321869,
+      0.03350001201033592
+    ],
+    "bounds_max_blender_m": [
+      0.38264477252960205,
+      0.12600000202655792,
+      1.7600001096725464
+    ],
+    "size_blender_m": [
+      0.7652894854545593,
+      0.3279999941587448,
+      1.7265000976622105
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "phone": {
+    "bytes": 361044,
+    "triangles_instances": 12382,
+    "unique_meshes": 90,
+    "mesh_nodes": 90,
+    "materials": 14,
+    "animations": [],
+    "nodes": 91,
+    "checks": "PASS"
+  },
+  "shop": {
+    "bytes": 2915072,
+    "triangles_instances": 95572,
+    "unique_meshes": 816,
+    "mesh_nodes": 816,
+    "materials": 23,
+    "animations": [],
+    "nodes": 825,
+    "checks": "PASS"
+  },
+  "customer": {
+    "bytes": 564724,
+    "triangles_instances": 11988,
+    "unique_meshes": 75,
+    "mesh_nodes": 75,
+    "materials": 12,
+    "animations": [
+      "IDLE",
+      "INTERACT",
+      "TALK",
+      "WALK"
+    ],
+    "nodes": 92,
+    "checks": "PASS"
+  },
+  "employee": {
+    "bytes": 536312,
+    "triangles_instances": 11030,
+    "unique_meshes": 68,
+    "mesh_nodes": 68,
+    "materials": 11,
+    "animations": [
+      "IDLE",
+      "INTERACT",
+      "TALK",
+      "WALK"
+    ],
+    "nodes": 85,
+    "checks": "PASS"
+  }
+}

@@ -1,0 +1,40 @@
+name: Validate Godot project
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI_LOG_DIR: ${{ runner.temp }}/validation-logs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check CI helpers
+        run: python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/helpers.log" --timeout 120 -- python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
+      - name: Install official Godot 4.5.2 standard build
+        run: python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/install.log" --timeout 600 -- python3 tools/ci/install_godot.py --platform linux --destination "$RUNNER_TEMP/godot"
+      - name: Import, check resources, test, and launch
+        run: bash tools/ci/validate.sh
+      - name: Preserve failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlashMobileShop-Linux-diagnostics
+          path: ${{ runner.temp }}/validation-logs/
+          if-no-files-found: warn
+          retention-days: 7

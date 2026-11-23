@@ -1,0 +1,99 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'scenes/**'
+      - 'scripts/**'
+      - 'assets/**'
+      - 'addons/**'
+      - 'tests/**'
+      - 'tools/ci/**'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CI_LOG_DIR: ${{ runner.temp }}/ios-logs
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check CI helpers
+        run: python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/helpers.log" --timeout 120 -- python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
+      - name: Install official Godot 4.5.2 standard build and iOS template
+        run: python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/install.log" --timeout 1200 -- python3 tools/ci/install_godot.py --platform macos --destination "$RUNNER_TEMP/godot" --ios-templates
+      - name: Import, check resources, test, and launch
+        run: bash tools/ci/validate.sh
+      - name: Export Release Xcode project
+        id: export
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ios-xcode"
+          python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/export.log" --timeout 900 -- \
+            "$GODOT_BIN" --headless --path . --export-release iOS "$RUNNER_TEMP/ios-xcode/FlashMobileShop.ipa"
+          test -f "$RUNNER_TEMP/ios-xcode/FlashMobileShop.xcodeproj/project.pbxproj"
+          test -s "$RUNNER_TEMP/ios-xcode/FlashMobileShop.pck"
+      - name: Upload exported Xcode project
+        if: success() && steps.export.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlashMobileShop-iOS-Xcode-project
+          path: ${{ runner.temp }}/ios-xcode/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Compile Release arm64 without signing
+        run: |
+          set -euo pipefail
+          python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/xcode-version.log" --timeout 60 -- xcodebuild -version
+          python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/xcodebuild.log" --timeout 1800 -- \
+            xcodebuild -project "$RUNNER_TEMP/ios-xcode/FlashMobileShop.xcodeproj" \
+            -scheme FlashMobileShop -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-derived" \
+            -resultBundlePath "$CI_LOG_DIR/Build.xcresult" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= build
+      - name: Package and verify unsigned IPA
+        id: ipa
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/ios-derived/Build/Products/Release-iphoneos/FlashMobileShop.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ios-package/Payload" "$RUNNER_TEMP/ios-artifacts"
+          ditto "$APP" "$RUNNER_TEMP/ios-package/Payload/FlashMobileShop.app"
+          (cd "$RUNNER_TEMP/ios-package" && /usr/bin/zip -qry "$RUNNER_TEMP/ios-artifacts/FlashMobileShop-unsigned.ipa" Payload)
+          python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/verify-ipa.log" --timeout 120 -- \
+            python3 tools/ci/check_ipa.py "$RUNNER_TEMP/ios-artifacts/FlashMobileShop-unsigned.ipa"
+      - name: Upload verified unsigned IPA
+        if: success() && steps.ipa.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlashMobileShop-unsigned-IPA
+          path: ${{ runner.temp }}/ios-artifacts/FlashMobileShop-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlashMobileShop-iOS-diagnostics
+          path: ${{ runner.temp }}/ios-logs/
+          if-no-files-found: warn
+          retention-days: 7

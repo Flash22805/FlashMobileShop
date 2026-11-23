@@ -4,14 +4,14 @@ FlashMobile Shop is planned as a portrait 3D shop, smartphone repair, and busine
 
 ## Current status
 
-Stage 0 preparation has been reviewed, committed, pushed, and passed its GitHub Actions preparation workflow. Stage 1 visual foundation is in progress. The project is not a completed or playable game, and no IPA is claimed. A partial visual foundation and editable UI layout frames exist; the shop, phone, and customer assets and scene validation remain in progress.
+Stage 1 visual foundation is implemented; the initial visual direction was reviewed. The project has an imported shop, phone, customer, and employee, plus camera/touch interaction and the first visual scene. Godot 4.5.2 clean import, automated scene checks, and desktop Mobile-renderer captures pass. The game is not complete: no repair loop, economy, customer payment, or save/recovery system has been implemented, and no IPA or real-iPhone performance result is claimed.
 
-See [PROGRESS.md](PROGRESS.md) for verified environment details, preparation evidence, and the exact Stage 1 acceptance task. The complete source brief is preserved in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
+Reviewed captures: [shop](docs/previews/godot_shop.png) and [phone inspection](docs/previews/godot_phone.png). See [PROGRESS.md](PROGRESS.md) for exact verification evidence and the next-stage acceptance criteria. The complete source brief is preserved in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
 
 ## Planned stages
 
-1. Build and visually review the first complete 3D shop, one animated customer, one detailed phone, and one repair workbench.
-2. Implement the first customer-to-repair-to-payment game loop and saving.
+1. Establish and review the visual foundation: shop, phone, workbench, customer, and employee.
+2. Implement the first repair loop with tool and part dragging, state validation, customer payment, and atomic save/recovery.
 3. Expand inventory, customers, economy, and shop progression.
 4. Polish animation, sound, UI, performance, and testing.
 5. Export and validate iOS artifacts with GitHub Actions.

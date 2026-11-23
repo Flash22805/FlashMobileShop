@@ -1,0 +1,7 @@
+Inter font, copied unchanged from the Blender 4.5.16 LTS distribution.
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+Licensed under the SIL Open Font License, Version 1.1 (OFL-1.1.txt).
+
+The generator loads this explicitly licensed font and converts lettering to
+mesh geometry. No downloaded asset, photo, texture, or character mesh is used.
+All other generated geometry and material recipes are original project work.

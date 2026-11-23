@@ -4,7 +4,20 @@ Last updated: 2026-11-23
 
 ## Status
 
-Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da0db5f62903614ff46c5`; its GitHub Actions preparation workflow succeeded: https://github.com/Flash22805/FlashMobileShop/actions/runs/45184445664. Stage 1 visual foundation is in progress. There is no completed gameplay or IPA claim. Do not run the incomplete Godot scene while artists and the integrator are implementing it.
+Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da0db5f62903614ff46c5`; its GitHub Actions preparation workflow succeeded: https://github.com/Flash22805/FlashMobileShop/actions/runs/45184445664. Stage 1 visual foundation is implemented and verified in isolated clean staging with Godot 4.5.2. Automated foundation checks and desktop Mobile-renderer captures pass. There is no repair loop, economy, payment, save/recovery, completed gameplay, IPA, or real-iPhone performance claim.
+
+## Stage 1 QA evidence (2026-11-23)
+
+- Clean staging: ignored `.tools/qa-final`, containing project config, scenes, scripts, tests, assets (including `assets/source/.gdignore`), and only `tools/ci`, `tools/capture`, plus a staged copy of the GLB validator. No prior `.godot` cache was copied.
+- Engine: `.tools/godot-4.5.2/Godot_v4.5.2-stable_win64_console.exe --version` returned `4.5.2.stable.official.6ce3de25a`.
+- Clean import: `py -3.12 tools/ci/run_logged.py --log .tools/qa-final/import.log --timeout 300 -- C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.5.2\Godot_v4.5.2-stable_win64_console.exe --headless --editor --path .tools/qa-final --quit` — passed; no `ERROR`, `SCRIPT ERROR`, or thumbnail errors.
+- Resource validation: `py -3.12 tools/ci/check_resources.py .tools/qa-final` — passed.
+- Foundation tests: `py -3.12 tools/ci/run_logged.py --log .tools/qa-final/tests.log --timeout 300 -- C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.5.2\Godot_v4.5.2-stable_win64_console.exe --headless --path .tools/qa-final --script res://tests/run_tests.gd` — **76 checks, 0 failures**. Includes the preserved 71 checks, real `SceneTree.paused` gesture regression, and employee import/animation/model-distinction/grounding assertions.
+- Headless scene launch: `py -3.12 tools/ci/run_logged.py --log .tools/qa-final/launch.log --timeout 120 -- C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.5.2\Godot_v4.5.2-stable_win64_console.exe --headless --path .tools/qa-final --quit-after 120` — passed without engine/script errors.
+- Four-asset GLB validation: `py -3.12 .tools/qa-final/tools/art/validate_glb.py` (staged validator; writes only into staging) — phone, shop, customer, and employee all PASS. Employee includes IDLE, WALK, TALK, INTERACT; all four models passed bounds, geometry, and expected structure checks.
+- CI helpers: `py -3.12 -m unittest discover -s tools/ci -p 'test_*.py' -v` — 6 passed, 0 failed.
+- Visual capture: non-headless Godot 4.5.2 on `Forward Mobile`, NVIDIA GeForce RTX 4060 Laptop GPU, 720×1280; capture command `py -3.12 tools/ci/run_logged.py --log .tools/qa-final/capture.log --timeout 90 -- C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.5.2\Godot_v4.5.2-stable_win64_console.exe --path .tools/qa-final --resolution 720x1280 -- --capture --capture-dir=res://tools/capture/output` — shop and phone PNGs saved and visually reviewed. Published only these verified captures: `docs/previews/godot_shop.png`, `docs/previews/godot_phone.png`.
+- These are desktop renderer captures and automated checks. No physical iPhone playtest or performance result is claimed. No commit or push was made; lead review is pending.
 
 ## Verified preparation evidence
 
@@ -14,7 +27,7 @@ Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da
 - CI helper verification command: `py -3.12 -m unittest discover -s tools/ci -p test_*.py -v` — 6 tests passed, 0 failed (2026-11-23).
 - Local Godot executable: `C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.4.1\Godot_v4.4.1-stable_win64_console.exe` (4.4.1 stable).
 - Local Blender executable: `C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\blender-4.5.16\blender-4.5.16-windows-x64\blender.exe` (4.5.16 LTS).
-- Godot scene validation and iOS build have not been run; the scene is incomplete. No gameplay/device results are claimed.
+- This preparation record predates Stage 1 implementation. Stage 1 import, scene, resource, and interaction checks are listed above. No iOS build or physical-device checks are claimed.
 
 ## Repository baseline
 
@@ -44,7 +57,7 @@ Local verification and installation:
 - The eight project skills each passed the skill-creator quick_validate.py command.
 - The preparation GitHub Actions workflow succeeded on GitHub (run 45184445664; see verified evidence above).
 - The original brief was copied byte-for-byte to docs/PROJECT_BRIEF.md. SHA-256 for both source and copy: FD23E5255B526B52014A91CDC381B09DAD92C0680C42B4513613321CF74645A9.
-- Gameplay, scene, resource import, and iOS build checks are not claimed here; the current scene is incomplete and implementation is in progress.
+- This preparation record predates Stage 1 implementation. Stage 1 import, scene, resource, and interaction checks are recorded above. No iOS build or device checks are claimed.
 
 ## Completed in this preparation task
 
@@ -58,21 +71,8 @@ Local verification and installation:
 
 ## Exact next task
 
-Finish, generate, import, and review `shop.glb`, `phone.glb`, and `customer.glb`. Then validate collision, camera, and touch interaction and capture real screenshots. Stage 2 begins only after this visual gate passes.
+Stage 2: implement the first repair loop with real tool and part dragging, ordered state validation, customer payment, and atomic save/recovery. Include success, invalid/repeated action, interrupted operation, and corrupted/incomplete save recovery checks. Do not implement Stage 2 as part of Stage 1 QA.
 
-### Этап 1 — Качественная визуальная основа
+### Stage 1 visual foundation
 
-Создать:
-
-- Полноценный 3D-магазин.
-- Детализированную мебель.
-- Освещение.
-- Камеру.
-- Управление.
-- Одного анимированного покупателя.
-- Один детализированный смартфон.
-- Один полноценный ремонтный стол.
-
-Это первый визуальный контроль качества.
-
-Не переходи к масштабированию контента, пока не проверишь внешний вид этого этапа.
+The shop, detailed furniture, lighting, camera and touch interaction, one animated customer, one detailed smartphone, one employee, and one repair workbench form the first visual quality gate. The visual gate passed review; Stage 2 is the next authorized scope.

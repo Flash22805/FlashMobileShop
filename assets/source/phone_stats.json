@@ -1,0 +1,22 @@
+{
+  "triangles_source": 12382,
+  "mesh_objects": 90,
+  "materials": [
+    "Battery foil",
+    "Champagne brushed metal",
+    "Cobalt blue",
+    "Display blue",
+    "Flex copper",
+    "Graphite rubber",
+    "Lens coating",
+    "Mainboard green",
+    "Optical lens",
+    "Paper ivory",
+    "Phone midnight ceramic",
+    "Phone silver titanium",
+    "Screen black glass",
+    "Screen white UI"
+  ],
+  "material_count": 14,
+  "blender": "4.5.16 LTS"
+}

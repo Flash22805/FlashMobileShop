@@ -1,0 +1,94 @@
+{
+  "employee": {
+    "triangles_source": 11030,
+    "mesh_objects": 68,
+    "materials": [
+      "Champagne brushed metal",
+      "Eye white",
+      "Flash emblem white",
+      "Flash gold",
+      "Flash suit red",
+      "Flash suit shadow",
+      "Hair espresso",
+      "Iris brown",
+      "Screen black glass",
+      "Skin warm",
+      "Terracotta"
+    ],
+    "material_count": 11,
+    "blender": "4.5.16 LTS"
+  },
+  "phone": {
+    "triangles_source": 12382,
+    "mesh_objects": 90,
+    "materials": [
+      "Battery foil",
+      "Champagne brushed metal",
+      "Cobalt blue",
+      "Display blue",
+      "Flex copper",
+      "Graphite rubber",
+      "Lens coating",
+      "Mainboard green",
+      "Optical lens",
+      "Paper ivory",
+      "Phone midnight ceramic",
+      "Phone silver titanium",
+      "Screen black glass",
+      "Screen white UI"
+    ],
+    "material_count": 14,
+    "blender": "4.5.16 LTS"
+  },
+  "shop": {
+    "triangles_source": 95572,
+    "mesh_objects": 816,
+    "materials": [
+      "Champagne brushed metal",
+      "Cobalt blue",
+      "Display blue",
+      "Glass clear",
+      "Glass edge",
+      "Graphite rubber",
+      "Grout",
+      "Hair espresso",
+      "Ice blue LED",
+      "Leaves jade",
+      "Leaves sage",
+      "Navy enamel",
+      "Optical lens",
+      "Paper ivory",
+      "Phone midnight ceramic",
+      "Phone silver titanium",
+      "Plaster",
+      "Porcelain warm",
+      "Screen black glass",
+      "Terracotta",
+      "Walnut",
+      "Walnut light",
+      "Warm LED"
+    ],
+    "material_count": 23,
+    "blender": "4.5.16 LTS"
+  },
+  "customer": {
+    "triangles_source": 11988,
+    "mesh_objects": 75,
+    "materials": [
+      "Champagne brushed metal",
+      "Cobalt blue",
+      "Eye white",
+      "Fabric navy",
+      "Fabric olive",
+      "Hair espresso",
+      "Iris brown",
+      "Paper ivory",
+      "Screen black glass",
+      "Shoe chalk",
+      "Skin warm",
+      "Terracotta"
+    ],
+    "material_count": 12,
+    "blender": "4.5.16 LTS"
+  }
+}
