@@ -14,6 +14,8 @@ jobs:
           unzip -q godot.zip
           chmod +x Godot_v4.4.1-stable_linux.x86_64
       - name: Import project
-        run: ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --editor --quit
+        run: ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --editor --quit 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" import.log; then exit 1; fi
       - name: Parse and load project
-        run: ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --quit-after 10
+        run: ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --quit-after 10 2>&1 | tee run.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" run.log; then exit 1; fi
