@@ -187,7 +187,7 @@ func _draw_trade() -> void:
     for i in range(4):
         var rect := Rect2(65 + (i % 2) * 535, 1040 + int(i / 2) * 145, 510, 125)
         var found := inspected.has(labels[i])
-        var defect := customer.get("defects", []).has(labels[i])
+        var defect: bool = customer.get("defects", []).has(labels[i])
         _button(rect, (names_ru[i] if locale == "ru" else names_en[i]) + (("  ✗" if defect else "  ✓") if found else "  ?"), "inspect_" + labels[i])
     _txt(tr_game("Ваша цена", "Your offer") + ": " + _money(offer) + " ₽", Vector2(65, 1440), 36, GOLD)
     _button(Rect2(65, 1490, 330, 110), "−1 000", "offer_down")
