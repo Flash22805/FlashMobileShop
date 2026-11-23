@@ -33,7 +33,7 @@ jobs:
           set -euxo pipefail
           "$GODOT_BIN" --headless --path . --editor --quit
           mkdir -p build
-          "$GODOT_BIN" --headless --path . --export-debug "iOS" build/FlashMobileShop.zip
+          "$GODOT_BIN" --headless --verbose --path . --export-debug "iOS" build/FlashMobileShop.zip
           find build -maxdepth 4 -type f | head -60
       - name: Upload iOS Xcode project
         uses: actions/upload-artifact@v4
