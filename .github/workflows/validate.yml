@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CI_LOG_DIR: ${{ runner.temp }}/validation-logs
+      CI_LOG_DIR: build/validation-logs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,6 +35,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FlashMobileShop-Linux-diagnostics
-          path: ${{ runner.temp }}/validation-logs/
+          path: build/validation-logs/
           if-no-files-found: warn
           retention-days: 7

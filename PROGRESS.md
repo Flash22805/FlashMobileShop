@@ -4,7 +4,7 @@ Last updated: 2026-11-23
 
 ## Status
 
-Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da0db5f62903614ff46c5`; its GitHub Actions preparation workflow succeeded: https://github.com/Flash22805/FlashMobileShop/actions/runs/45184445664. Stage 1 visual foundation is implemented and verified in isolated clean staging with Godot 4.5.2. Automated foundation checks and desktop Mobile-renderer captures pass. There is no repair loop, economy, payment, save/recovery, completed gameplay, IPA, or real-iPhone performance claim.
+Stage 1 visual foundation was pushed to `main` as commit `18e3125fbb80b120873116d3546691e3b61ffe5a`. Latest QA on masked employee: Godot 4.5.2 import and resource validation passed, all 76 checks passed, and visual captures were reviewed; logs are in `.tools/release-*.log`. GitHub rejected both Stage 1 CI workflows before any jobs started (runs [45189197422](https://github.com/Flash22805/FlashMobileShop/actions/runs/45189197422) and [45189199797](https://github.com/Flash22805/FlashMobileShop/actions/runs/45189199797), `jobs=[]`) because `runner.temp` was used in job-level `env`. This correction changes log paths to relative build directories; CI rerun is pending. No IPA exists or is claimed. There is no repair loop, economy, payment, save/recovery, completed gameplay, or real-iPhone performance claim.
 
 ## Stage 1 QA evidence (2026-11-23)
 
@@ -19,7 +19,7 @@ Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da
 - Visual capture: non-headless Godot 4.5.2 on `Forward Mobile`, NVIDIA GeForce RTX 4060 Laptop GPU, 720×1280; capture command `py -3.12 tools/ci/run_logged.py --log .tools/qa-final/capture.log --timeout 90 -- C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\godot-4.5.2\Godot_v4.5.2-stable_win64_console.exe --path .tools/qa-final --resolution 720x1280 -- --capture --capture-dir=res://tools/capture/output` — shop and phone PNGs saved and visually reviewed. Published only these verified captures: `docs/previews/godot_shop.png`, `docs/previews/godot_phone.png`.
 - These are desktop renderer captures and automated checks. No physical iPhone playtest or performance result is claimed. No commit or push was made; lead review is pending.
 
-## Verified preparation evidence
+## Historical preparation evidence (Stage 0)
 
 - Lead-reviewed preparation commit: `cdcf024d4dfea1bb3b6da0db5f62903614ff46c5` on `main`.
 - GitHub Actions preparation workflow: succeeded, run [45184445664](https://github.com/Flash22805/FlashMobileShop/actions/runs/45184445664).
@@ -29,7 +29,7 @@ Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da
 - Local Blender executable: `C:\Users\Flash\Documents\ChatGPT\FlashMobileShop\.tools\blender-4.5.16\blender-4.5.16-windows-x64\blender.exe` (4.5.16 LTS).
 - This preparation record predates Stage 1 implementation. Stage 1 import, scene, resource, and interaction checks are listed above. No iOS build or physical-device checks are claimed.
 
-## Repository baseline
+## Historical repository baseline (preparation session)
 
 - Added origin: https://github.com/Flash22805/FlashMobileShop.git
 - Fetched and checked out the existing origin/main branch.
@@ -37,7 +37,7 @@ Stage 0 preparation is saved on `main` as reviewed commit `cdcf024d4dfea1bb3b6da
 - The baseline commit had an empty tracked tree. No remote files were removed or overwritten.
 - Subsequent project and CI files are being developed in parallel; this documentation update does not audit or alter those concurrent changes.
 
-## Environment evidence
+## Historical environment evidence (preparation session)
 
 Provided preflight facts:
 
@@ -59,7 +59,7 @@ Local verification and installation:
 - The original brief was copied byte-for-byte to docs/PROJECT_BRIEF.md. SHA-256 for both source and copy: FD23E5255B526B52014A91CDC381B09DAD92C0680C42B4513613321CF74645A9.
 - This preparation record predates Stage 1 implementation. Stage 1 import, scene, resource, and interaction checks are recorded above. No iOS build or device checks are claimed.
 
-## Completed in this preparation task
+## Historical completed items in preparation task
 
 - Created all eight requested skills under .agents/skills.
 - Added the root agent rules, all 16 project requirements, and incremental progress, review, and commit discipline.
@@ -69,10 +69,17 @@ Local verification and installation:
 - Wrote a truthful README and this evidence log.
 - Installed and version-checked portable Godot and Blender under the ignored .tools directory. No paid services were used.
 
-## Exact next task
+## Historical next task at preparation close
 
-Stage 2: implement the first repair loop with real tool and part dragging, ordered state validation, customer payment, and atomic save/recovery. Include success, invalid/repeated action, interrupted operation, and corrupted/incomplete save recovery checks. Do not implement Stage 2 as part of Stage 1 QA.
+Stage 2 was the next task at preparation close: implement the first repair loop with real tool and part dragging, ordered state validation, customer payment, and atomic save/recovery. Include success, invalid/repeated action, interrupted operation, and corrupted/incomplete save recovery checks. Do not implement Stage 2 as part of Stage 1 QA.
 
-### Stage 1 visual foundation
+### Historical Stage 1 visual foundation gate
 
 The shop, detailed furniture, lighting, camera and touch interaction, one animated customer, one detailed smartphone, one employee, and one repair workbench form the first visual quality gate. The visual gate passed review; Stage 2 is the next authorized scope.
+
+
+## CI workflow correction (2026-11-23)
+
+- Updated `.github/workflows/ios.yml` and `.github/workflows/validate.yml`: job-level `CI_LOG_DIR` now uses `build/ios-logs` and `build/validation-logs`; failure artifact paths use those same directories. `$RUNNER_TEMP` remains in shell commands for exported build products. Inspection found no other job-level `runner.*` expressions.
+- GitHub rejected runs 45189197422 and 45189199797 before jobs started because the job-level environment expressions used `runner.temp`. The corrected workflows are pending rerun. This local edit has not been committed or pushed; GitHub Actions syntax has not been claimed as locally verified.
+- Latest Stage 1 checks reported for the masked employee: Godot 4.5.2 import and resource checks passed, 76 checks passed, visual captures reviewed; logs `.tools/release-*.log`. No IPA has been built.

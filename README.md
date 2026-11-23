@@ -16,6 +16,12 @@ Reviewed captures: [shop](docs/previews/godot_shop.png) and [phone inspection](d
 4. Polish animation, sound, UI, performance, and testing.
 5. Export and validate iOS artifacts with GitHub Actions.
 
+## Run locally
+
+Launch the project with Godot 4.5.2: `Godot_v4.5.2-stable_win64.exe --path .`
+
+Run the project checks with Godot 4.5.2: `Godot_v4.5.2-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd`
+
 ## Development tools
 
 Portable Godot and Blender installations, if present on a developer machine, live under the ignored .tools directory. They are not source deliverables and must not be committed.
