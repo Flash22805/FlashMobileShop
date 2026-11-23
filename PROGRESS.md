@@ -4,9 +4,21 @@ Last updated: 2026-11-23
 
 ## Current status
 
+**Active priority: iPhone 13 usability fix and rebuilt IPA.** Device feedback correctly exposed unresponsive HUD Buttons and 16:9 letterboxing on the taller display. The previous repair tests injected native gestures but often emitted HUD signals directly, so they did not prove touchscreen Button usability. The focused fix is implemented and locally reviewed; a new hosted iOS build remains required. The older `8104eef` IPA below contains this usability defect. Stage 3 stays deferred until the fix is built and verified.
+
 The first Stage 2 battery-service loop is implemented and lead-reviewed locally. It uses the detailed imported phone, five original repair tools, physical mouse/touch gestures, ordered reassembly, customer payment, stock/accounting, and validated persistent saves. The Flash-costumed employee and reviewed shop remain intact. This is one complete repair type for Astra One, not a finished game.
 
 Stage 2 is complete and pushed as `8104eefdb2823c261212aa1551266b534ac333bb`. Independent clean-copy QA and the final manual-load delta retake passed. Linux validation [45255852718](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255852718), preparation [45255852943](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255852943), and the actual unsigned iOS build [45255856369](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369) all succeeded for that source. This IPA includes the battery-repair loop.
+
+## iPhone 13 input and fullscreen correction
+
+- Enabled standard Button touch-to-mouse emulation. World gestures ignore only emulated mouse events, retaining native touch and hardware mouse. GUI-owned fingers remain excluded from world input through drag/release; GUI tracking stores only actual GUI touches. The lead rejected an intermediate filter that would have blocked world touches.
+- Set canvas_items stretch aspect to expand. A rendered old-configuration 390x844 diagnostic showed a 76-pixel top/bottom letterbox offset. The corrected real engine run maps the expanded logical viewport to the full 390x844 window with zero offset; this is desktop reproduction of iPhone 13 proportions, not device certification.
+- Convert the OS safe area through the viewport transform and screen/window origins, clamp all four edges and defer layout until the root has its size. Pause/confirmation use the same safe margins; a full-viewport blocker prevents gutter/covered-button click-through. Confirmation accept/cancel/Escape and RU/EN labels remain functional.
+- Added `tests/run_mobile_ui.gd` to the shared Linux/macOS CI gate. It injects actual ScreenTouch press/release through `Input.parse_input_event` at Button centers, with screen-coordinate conversion; it does not invoke button action handlers or emit their signals. It observes engine-generated emulated mouse events and asserts changes to language, pause, save/load, offers, bench, purchase and cancellation. Fixtures prepare valid orders/actor positions; this does not claim physical walking or a full repair through the GUI suite.
+- Author verification: strict import/resources passed; mobile UI **292 checks, 0 failures**, with **63 observed emulated presses**; rendered Mobile/Vulkan **293 checks, 0 failures** including PNG capture; repair pointer **2,731 passed**, foundation **245 passed**, no failures. Separate logs `.tools/mobile-ui.log`, `mobile-ui-render.log`, `mobile-pointer-final.log`, `mobile-foundation.log`; commands in `.tools/mobile-ui-fix.md`.
+- Layout assertions cover 390x844, 720x1280 and narrow 320x740 RU/EN shop/offer/repair/pause/confirmation; unit fixtures cover all four scaled safe insets, clipping and origin conversion. Native world tap/orbit execute once despite emulation, actual mouse still works, and GUI-origin drag/release stays out of the world. [Reviewed actual desktop capture](docs/previews/godot_mobile_fullscreen.png).
+- Independent Luna QA: mobile UI 292, backend 1,118, customer routes 31 and six Python helpers passed. An isolated project copy changed only mouse-from-touch back to false: its import passed, then the GUI suite failed as expected with 45 failures across 400 checks and zero emulated presses. Positive/negative logs contain no engine error, warning or leak markers. Evidence: `.tools/mobile-qa/REPORT.md` and logs in that directory. This reproduces the button-input cause without changing the root configuration. No physical iPhone validation is claimed. Known unrelated presentation issue: cancellation feedback currently displays the `order_cancelled` key.
 
 ## Implemented repair slice
 
@@ -63,9 +75,9 @@ The five original tools passed Blender source reopen, GLB round-trip, geometry/n
 
 ## Exact next task
 
-Start one bounded Stage 3 inventory/delivery task: inspect the existing inventory/ledger contracts, design versioned save migration, then implement a real spare-parts delivery/receipt flow with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed battery repair and reviewed models, validate save compatibility, stock/cash invariants and physical receipt interaction, review the diff, then commit/push and update this file. Do not change the existing repair state machine unless the new contract requires it.
+After the active iPhone usability repair is verified, pushed and rebuilt, start one bounded Stage 3 inventory/delivery task: inspect the existing inventory/ledger contracts, design versioned save migration, then implement a real spare-parts delivery/receipt flow with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed battery repair and reviewed models, validate save compatibility, stock/cash invariants and physical receipt interaction, review the diff, then commit/push and update this file. Do not change the existing repair state machine unless the new contract requires it.
 
-Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. No blocker remains for the completed Stage 2 release; a signed build and physical iPhone playtest are still outstanding.
+Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. The active input/fullscreen correction still requires a newly built verified IPA; a signed build and physical iPhone playtest are still outstanding.
 
 ## Tooling and references
 

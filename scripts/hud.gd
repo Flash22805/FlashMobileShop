@@ -1,6 +1,8 @@
 class_name ShopHUD
 extends CanvasLayer
 
+const SAFE_AREA_GUTTER: float = 24.0
+
 signal bench_requested
 signal back_requested
 signal offer_accepted
@@ -31,6 +33,9 @@ var phone_mode: bool = false
 var repair_mode: bool = false
 var status_key: String = "loading"
 var safe: MarginContainer
+var modal_safe: MarginContainer
+var modal_blocker: Control
+var safe_content_rect: Rect2
 var balance_label: Label
 var offer_card: PanelContainer
 var offer_name: Label
@@ -45,7 +50,12 @@ var save_button: Button
 var load_button: Button
 var new_game_button: Button
 var cancel_button: Button
-var confirm_new_game: ConfirmationDialog
+var confirm_new_game: PanelContainer
+var confirmation_layer: Control
+var confirmation_text: Label
+var confirmation_title: Label
+var confirm_button: Button
+var cancel_confirmation_button: Button
 var current_state: Dictionary = {}
 var selected_tool: String = ""
 var last_save_ok: bool = true
@@ -83,6 +93,15 @@ func _ready() -> void:
  safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
  root.add_child(safe)
+ modal_blocker = Control.new()
+ modal_blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ modal_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+ root.add_child(modal_blocker)
+ modal_blocker.hide()
+ modal_safe = MarginContainer.new()
+ modal_safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ modal_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ root.add_child(modal_safe)
  var layout := VBoxContainer.new()
  layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
  layout.add_theme_constant_override("separation", 10)
@@ -170,9 +189,10 @@ func _ready() -> void:
  back = _button("", func(): back_requested.emit())
  back.hide()
  layout.add_child(back)
- _build_modal(layout)
- get_viewport().size_changed.connect(_safe_area)
- _safe_area()
+ _build_modal()
+ root.resized.connect(_queue_safe_area_update)
+ get_viewport().size_changed.connect(_queue_safe_area_update)
+ call_deferred("_safe_area")
  refresh()
 
 func _button(text_value: String, callback: Callable) -> Button:
@@ -182,56 +202,132 @@ func _button(text_value: String, callback: Callable) -> Button:
  button.pressed.connect(callback)
  return button
 
-func _build_modal(layout: VBoxContainer) -> void:
+func _build_modal() -> void:
  modal = PanelContainer.new()
- modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- root.add_child(modal)
+ modal.mouse_filter = Control.MOUSE_FILTER_STOP
+ modal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ modal.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ modal_safe.add_child(modal)
  var center := CenterContainer.new()
+ center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ center.size_flags_vertical = Control.SIZE_EXPAND_FILL
  modal.add_child(center)
  var list := VBoxContainer.new()
- list.custom_minimum_size.x = 420
+ list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_theme_constant_override("separation", 12)
  center.add_child(list)
  resume_button = _button("", _toggle_pause)
+ resume_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_child(resume_button)
  save_button = _button("", func(): save_requested.emit())
+ save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_child(save_button)
  load_button = _button("", func(): load_requested.emit())
+ load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_child(load_button)
  cancel_button = _button("", func(): cancel_order_requested.emit())
+ cancel_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_child(cancel_button)
  new_game_button = _button("", _ask_new_game)
+ new_game_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  list.add_child(new_game_button)
  motion_button = CheckButton.new()
  motion_button.custom_minimum_size.y = 54
+ motion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  motion_button.toggled.connect(func(value: bool): motion_changed.emit(value))
  list.add_child(motion_button)
- confirm_new_game = ConfirmationDialog.new()
- confirm_new_game.title = ShopLocale.text("confirm_new_game_title")
- confirm_new_game.dialog_text = ShopLocale.text("confirm_new_game")
- confirm_new_game.ok_button_text = ShopLocale.text("confirm")
- confirm_new_game.cancel_button_text = ShopLocale.text("cancel")
- confirm_new_game.confirmed.connect(func(): new_game_requested.emit())
- add_child(confirm_new_game)
+ confirmation_layer = Control.new()
+ confirmation_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+ confirmation_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ confirmation_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ modal_safe.add_child(confirmation_layer)
+ var shade := ColorRect.new()
+ shade.color = Color(0.005, 0.015, 0.035, 0.78)
+ shade.mouse_filter = Control.MOUSE_FILTER_STOP
+ shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ confirmation_layer.add_child(shade)
+ var confirm_center := CenterContainer.new()
+ confirm_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ confirmation_layer.add_child(confirm_center)
+ confirm_new_game = PanelContainer.new()
+ confirm_new_game.custom_minimum_size.x = 280
+ confirm_center.add_child(confirm_new_game)
+ var confirmation_list := VBoxContainer.new()
+ confirmation_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ confirmation_list.add_theme_constant_override("separation", 10)
+ confirm_new_game.add_child(confirmation_list)
+ confirmation_title = Label.new()
+ confirmation_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ confirmation_list.add_child(confirmation_title)
+ confirmation_text = Label.new()
+ confirmation_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ confirmation_list.add_child(confirmation_text)
+ confirm_button = _button("", _confirm_new_game)
+ confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ confirmation_list.add_child(confirm_button)
+ cancel_confirmation_button = _button("", _dismiss_new_game_confirmation)
+ cancel_confirmation_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ confirmation_list.add_child(cancel_confirmation_button)
+ confirmation_layer.hide()
  modal.hide()
 
 func _ask_new_game() -> void:
- confirm_new_game.popup_centered()
+ confirmation_layer.show()
+
+func _confirm_new_game() -> void:
+ confirmation_layer.hide()
+ new_game_requested.emit()
+
+func _dismiss_new_game_confirmation() -> void:
+ confirmation_layer.hide()
+
+func _queue_safe_area_update() -> void:
+ call_deferred("_safe_area")
 
 func _safe_area() -> void:
- var inset_top: int = 36
- var inset_bottom: int = 28
+ if not is_instance_valid(root) or not is_instance_valid(safe) or not is_instance_valid(modal_safe): return
+ var viewport_rect: Rect2 = get_viewport().get_visible_rect()
+ if viewport_rect.size.x <= 0.0 or viewport_rect.size.y <= 0.0: return
+ var safe_rect: Rect2 = viewport_rect
  if OS.has_feature("mobile"):
   var area: Rect2i = DisplayServer.get_display_safe_area()
-  var screen_size := DisplayServer.screen_get_size()
-  if area.size.y > 0 and screen_size.y > 0:
-   var scale_y: float = root.size.y / float(screen_size.y)
-   inset_top = maxi(inset_top, int(area.position.y * scale_y))
-   inset_bottom = maxi(inset_bottom, int((screen_size.y - area.end.y) * scale_y))
- safe.add_theme_constant_override("margin_left", 24)
- safe.add_theme_constant_override("margin_right", 24)
- safe.add_theme_constant_override("margin_top", inset_top)
- safe.add_theme_constant_override("margin_bottom", inset_bottom)
+  if area.size.x > 0 and area.size.y > 0:
+   var screen: int = DisplayServer.window_get_current_screen()
+   var screen_origin: Vector2i = DisplayServer.screen_get_position(screen)
+   safe_rect = logical_safe_rect(area, screen_origin, DisplayServer.window_get_position(), get_viewport().get_screen_transform(), viewport_rect)
+ var left: int = ceili(maxf(0.0, safe_rect.position.x - viewport_rect.position.x) + SAFE_AREA_GUTTER)
+ var top: int = ceili(maxf(0.0, safe_rect.position.y - viewport_rect.position.y) + SAFE_AREA_GUTTER)
+ var right: int = ceili(maxf(0.0, viewport_rect.end.x - safe_rect.end.x) + SAFE_AREA_GUTTER)
+ var bottom: int = ceili(maxf(0.0, viewport_rect.end.y - safe_rect.end.y) + SAFE_AREA_GUTTER)
+ safe_content_rect = Rect2(viewport_rect.position + Vector2(left, top), viewport_rect.size - Vector2(left + right, top + bottom))
+ for margins in [safe, modal_safe]:
+  margins.add_theme_constant_override("margin_left", left)
+  margins.add_theme_constant_override("margin_top", top)
+  margins.add_theme_constant_override("margin_right", right)
+  margins.add_theme_constant_override("margin_bottom", bottom)
+ if confirm_new_game != null:
+  confirm_new_game.custom_minimum_size.x = minf(420.0, maxf(0.0, safe_content_rect.size.x))
+
+static func logical_safe_rect(area: Rect2i, screen_origin: Vector2i, window_position: Vector2i, viewport_to_window: Transform2D, viewport_rect: Rect2) -> Rect2:
+ if area.size.x <= 0 or area.size.y <= 0 or absf(viewport_to_window.determinant()) < 0.0001:
+  return viewport_rect
+ var window_origin_on_screen: Vector2 = Vector2(window_position - screen_origin)
+ var safe_in_window := Rect2(Vector2(area.position) - window_origin_on_screen, Vector2(area.size))
+ var window_to_viewport: Transform2D = viewport_to_window.affine_inverse()
+ var corners: Array[Vector2] = [
+  window_to_viewport * safe_in_window.position,
+  window_to_viewport * Vector2(safe_in_window.end.x, safe_in_window.position.y),
+  window_to_viewport * safe_in_window.end,
+  window_to_viewport * Vector2(safe_in_window.position.x, safe_in_window.end.y)
+ ]
+ var min_corner: Vector2 = corners[0]
+ var max_corner: Vector2 = corners[0]
+ for corner in corners:
+  min_corner = min_corner.min(corner)
+  max_corner = max_corner.max(corner)
+ var clipped_min: Vector2 = min_corner.max(viewport_rect.position)
+ var clipped_max: Vector2 = max_corner.min(viewport_rect.end)
+ return Rect2(clipped_min, (clipped_max - clipped_min).max(Vector2.ZERO))
 
 func _toggle_language() -> void:
  ShopLocale.language = "en" if ShopLocale.language == "ru" else "ru"
@@ -241,11 +337,14 @@ func _toggle_language() -> void:
 func _toggle_pause() -> void:
  get_tree().paused = not get_tree().paused
  modal.visible = get_tree().paused
+ modal_blocker.visible = get_tree().paused
+ confirmation_layer.hide()
  refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
-  _toggle_pause()
+  if confirmation_layer.visible: _dismiss_new_game_confirmation()
+  else: _toggle_pause()
   get_viewport().set_input_as_handled()
 
 func set_session(snapshot: Dictionary, stock: int, profit_value: int) -> void:
@@ -309,6 +408,10 @@ func refresh() -> void:
  save_button.text = ShopLocale.text("manual_save")
  load_button.text = ShopLocale.text("manual_load")
  new_game_button.text = ShopLocale.text("new_game")
+ confirmation_title.text = ShopLocale.text("confirm_new_game_title")
+ confirmation_text.text = ShopLocale.text("confirm_new_game")
+ confirm_button.text = ShopLocale.text("confirm")
+ cancel_confirmation_button.text = ShopLocale.text("cancel")
 
 func _has_active_order() -> bool:
  var order: Dictionary = current_state.get("order", {})

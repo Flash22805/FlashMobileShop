@@ -8,6 +8,8 @@ The reviewed shop contains detailed original models, an animated customer and a 
 
 A compatible battery costs 1,500 in-game rubles and the completed service pays 4,200. Starting at 150,000, a normal first job ends at **152,700**. Wrong parts/tools, skipped steps and repeated payments are rejected. This is one repair slice; the game is not finished.
 
+An iPhone 13 touch/fullscreen correction enables HUD Button touch input, prevents duplicate world gestures and expands the view to fill taller screens with safe-area-aware menus. Local GUI-touch and rendered checks passed; its new IPA is awaiting hosted build verification. The older `8104eef` artifact below has the reported usability bug.
+
 ## Play locally
 
 Open `project.godot` in **Godot 4.5.2**, or run the installed portable engine:

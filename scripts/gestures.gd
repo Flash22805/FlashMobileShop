@@ -17,6 +17,7 @@ var interaction_handler: Callable
 var interaction_captured: bool = false
 var captured_mouse: bool = false
 var captured_touch_index: int = -1
+var gui_touches: Dictionary = {}
 
 static func is_drag(start: Vector2, current: Vector2) -> bool:
  return start.distance_to(current) >= DRAG_THRESHOLD
@@ -48,6 +49,7 @@ func _clear_gesture_state() -> void:
  _cancel_interaction()
  fingers.clear()
  all_touches.clear()
+ gui_touches.clear()
  dragging = false
  multi_touch = false
  mouse_down = false
@@ -55,7 +57,12 @@ func _clear_gesture_state() -> void:
  last_position = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
+ if _is_emulated_mouse(event): return
  if get_tree().paused: return
+ if event is InputEventScreenTouch and gui_touches.has(event.index):
+  if not event.pressed: gui_touches.erase(event.index)
+  return
+ if event is InputEventScreenDrag and gui_touches.has(event.index): return
  if interaction_captured:
   _route_captured_event(event)
   return
@@ -143,6 +150,7 @@ func _try_capture(event: InputEvent) -> bool:
  return true
 
 func _input(event: InputEvent) -> void:
+ if _is_emulated_mouse(event): return
  if interaction_captured and not get_tree().paused:
   _route_captured_event(event)
   return
@@ -152,9 +160,15 @@ func _input(event: InputEvent) -> void:
   _clear_gesture_state()
   return
  if event is InputEventScreenTouch and event.pressed:
+  if _is_gui_touch(event.position):
+   gui_touches[event.index] = true
+   return
   all_touches[event.index] = true
   if all_touches.size() > 1: multi_touch = true
  elif event is InputEventScreenTouch and not event.pressed:
+  if gui_touches.has(event.index):
+   call_deferred("_release_gui_touch", event.index)
+   return
   call_deferred("_release_touch", event.index)
  elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
   call_deferred("_release_mouse")
@@ -165,6 +179,19 @@ func _release_touch(index: int) -> void:
  if all_touches.is_empty():
   multi_touch = false
   dragging = false
+
+func _release_gui_touch(index: int) -> void:
+ gui_touches.erase(index)
+
+func _is_gui_touch(position: Vector2) -> bool:
+ for node in get_tree().root.find_children("*", "Control", true, false):
+  var control := node as Control
+  if not control.is_visible_in_tree() or control.mouse_filter == Control.MOUSE_FILTER_IGNORE: continue
+  if control.get_global_rect().has_point(position): return true
+ return false
+
+static func _is_emulated_mouse(event: InputEvent) -> bool:
+ return event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION
 
 func _release_mouse() -> void:
  mouse_down = false
