@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           p = Path("export_presets.cfg")
           s = p.read_text()
-          for key in ("icons/iphone_120x120", "icons/iphone_180x180", "icons/ipad_76x76", "icons/ipad_152x152", "icons/ipad_167x167", "icons/app_store_1024x1024"):
+          for key in ("icons/iphone_120x120", "icons/iphone_180x180", "icons/ipad_76x76", "icons/ipad_152x152", "icons/ipad_167x167", "icons/app_store_1024x1024", "icons/settings_58x58", "icons/settings_87x87", "icons/notification_40x40", "icons/notification_60x60", "icons/spotlight_80x80", "icons/spotlight_120x120"):
               s += f'\\n{key}="res://build/icons/app_icon.png"\\n'
           p.write_text(s)
           PY
