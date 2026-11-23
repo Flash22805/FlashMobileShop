@@ -44,6 +44,7 @@ jobs:
           s = p.read_text()
           for key in (f"icons/{category}_{size}x{size}" for category in ("iphone", "ipad", "settings", "notification", "spotlight", "ios") for size in (20, 29, 40, 50, 57, 58, 60, 72, 76, 80, 87, 100, 114, 120, 128, 136, 144, 152, 167, 180, 192, 256, 512, 1024)):
               s += chr(10) + key + '="res://build/icons/app_icon.png"' + chr(10)
+          s += chr(10) + 'icons/app_store_1024x1024="res://build/icons/app_icon.png"' + chr(10)
           p.write_text(s)
           PY
           "$GODOT_BIN" --headless --verbose --path . --export-debug "iOS" build/FlashMobileShop.ipa
