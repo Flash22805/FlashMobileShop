@@ -35,6 +35,16 @@ jobs:
           mkdir -p build
           # Godot's iOS exporter validates an Apple Team ID even for Xcode-only export.
           # Use an ephemeral project-only preset and expose validation diagnostics.
+          python3 tools/generate_icons.py
+          # Godot's iOS exporter requires icon PNG paths in the preset.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          for key in ("icons/iphone_120x120", "icons/iphone_180x180", "icons/ipad_76x76", "icons/ipad_152x152", "icons/ipad_167x167", "icons/app_store_1024x1024"):
+              s += f'\\n{key}="res://build/icons/app_icon.png"\\n'
+          p.write_text(s)
+          PY
           "$GODOT_BIN" --headless --verbose --path . --export-debug "iOS" build/FlashMobileShop.ipa
           find build -maxdepth 4 -type f | head -60
       - name: Upload iOS Xcode project
