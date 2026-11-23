@@ -8,7 +8,7 @@ The reviewed shop contains detailed original models, an animated customer and a 
 
 A compatible battery costs 1,500 in-game rubles and the completed service pays 4,200. Starting at 150,000, a normal first job ends at **152,700**. Wrong parts/tools, skipped steps and repeated payments are rejected. This is one repair slice; the game is not finished.
 
-An iPhone 13 touch/fullscreen correction enables HUD Button touch input, prevents duplicate world gestures and expands the view to fill taller screens with safe-area-aware menus. Local GUI-touch and rendered checks passed; its new IPA is awaiting hosted build verification. The older `8104eef` artifact below has the reported usability bug.
+The iPhone 13 correction enables HUD Button touch input, prevents duplicate world gestures and fills taller screens with safe-area-aware menus. Repair framing keeps all five tools visible. GUI-touch tests, Linux/macOS validation and the actual iOS build passed for `7d445ce`. A physical iPhone 13 retest is still needed.
 
 ## Play locally
 
@@ -24,9 +24,9 @@ Reviewed desktop repair capture: [battery replacement](docs/previews/godot_repai
 
 ## Verification and builds
 
-[PROGRESS.md](PROGRESS.md) records exact checks, known limits, reviewed commits and the next task. [GitHub Actions iOS builds](https://github.com/Flash22805/FlashMobileShop/actions/workflows/ios.yml) produce an Xcode project and verified unsigned IPA after successful export and compilation. The repair release at `8104eef` passed Linux validation and the [actual iOS export, arm64 compilation and IPA verification](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369). Download its [unsigned IPA artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369/artifacts/14857941879); the locally verified copy is `build/stage2-release/FlashMobileShop-unsigned.ipa`. GitHub artifacts expire on 2026-11-30. External signing is required. No physical-device performance result is claimed.
+[PROGRESS.md](PROGRESS.md) records exact checks, limits, commits and the next task. The [latest iOS build for `7d445ce`](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035761) passed export, Release arm64 compilation and IPA verification, including 398 GUI-touch/layout checks. Download the [current unsigned IPA artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035761/artifacts/14862961062); its independently verified local copy is `build/mobile-ui-release/FlashMobileShop-unsigned.ipa`. GitHub retention expires on 2026-12-01 at 00:02 Moscow. External signing is required. No physical-device performance result is claimed. Older `8104eef` IPAs have the reported button/letterbox defect.
 
-Standalone checks use Godot 4.5.2 with `--headless --path . --script` and `res://tests/run_tests.gd`, `run_backend.gd`, `run_pointer.gd`, or `run_customer_routes.gd`. Test scenes use isolated save slots. Linux and iOS CI share [validate.sh](tools/ci/validate.sh).
+Standalone checks use Godot 4.5.2 with `--headless --path . --script` and `res://tests/run_tests.gd`, `run_backend.gd`, `run_pointer.gd`, `run_mobile_ui.gd`, or `run_customer_routes.gd`. Test scenes use isolated save slots. Linux and iOS CI share [validate.sh](tools/ci/validate.sh).
 
 ## Sources
 

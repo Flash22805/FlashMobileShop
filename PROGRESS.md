@@ -1,10 +1,10 @@
 # Progress
 
-Last updated: 2026-11-23
+Last updated: 2026-11-24 (Europe/Moscow)
 
 ## Current status
 
-**Active priority: iPhone 13 usability fix and rebuilt IPA.** Device feedback correctly exposed unresponsive HUD Buttons and 16:9 letterboxing on the taller display. The previous repair tests injected native gestures but often emitted HUD signals directly, so they did not prove touchscreen Button usability. The focused fix is implemented and locally reviewed; a new hosted iOS build remains required. The older `8104eef` IPA below contains this usability defect. Stage 3 stays deferred until the fix is built and verified.
+**Latest reviewed release: iPhone 13 correction, `7d445cef4bb5e27561d05d036bbe6fd9d7fecfdb`.** Button touch routing, fullscreen aspect expansion, safe-area menus and tall-screen repair framing are fixed. Linux/macOS checks and the actual Xcode arm64 build passed. The newly downloaded IPA was independently verified locally; links and hashes are below. The older `8104eef` IPA has the reported usability defect. Physical iPhone 13 retesting of this new IPA remains outstanding; desktop synthetic touch is not device certification.
 
 The first Stage 2 battery-service loop is implemented and lead-reviewed locally. It uses the detailed imported phone, five original repair tools, physical mouse/touch gestures, ordered reassembly, customer payment, stock/accounting, and validated persistent saves. The Flash-costumed employee and reviewed shop remain intact. This is one complete repair type for Astra One, not a finished game.
 
@@ -26,7 +26,7 @@ Reviewed fix `4b736c0e538a399f45868bcbba02f626f9e835a9` was pushed to `origin/ma
 
 After `a68b7b88f22790a5f09f7c01491e2fd95a416b61` was reviewed/pushed, the lead rendered the actual repair at 390x844 and found the newly expanded aspect clipped the outer PH000/meter tools. The repair camera now scales orthographic height and zoom bounds from the authored 720x1280 aspect; resize preserves the selected zoom. Exit restores the original zoom bounds and exact saved camera transform. Models, part/tool positions and economy are unchanged.
 
-Final author checks: strict import passed; expanded GUI **398/0**, rendered Mobile/Vulkan GUI **399/0**, pointer **2,731/0**. New assertions project full visible mesh bounds for five tools, phone, removed cover/battery and two spare families into the HUD-free band at 390x844, 720x1280 and 320x740; bounded zoom, repeated resize and exact camera restoration also pass. Independent Luna delta reran the expanded GUI suite: **398 checks, 0 failures, 63 emulated presses**. Logs: `.tools/mobile-repair-{import,gui,gui-render,pointer,capture}.log` and `.tools/mobile-qa/framing-delta.log`; commands in `.tools/mobile-repair-framing.md`. No engine errors/warnings/leaks were found. [Lead-reviewed tall repair capture](docs/previews/godot_mobile_repair_fullscreen.png). A new iOS build including this camera followup is still required.
+Final author checks: strict import passed; expanded GUI **398/0**, rendered Mobile/Vulkan GUI **399/0**, pointer **2,731/0**. New assertions project full visible mesh bounds for five tools, phone, removed cover/battery and two spare families into the HUD-free band at 390x844, 720x1280 and 320x740; bounded zoom, repeated resize and exact camera restoration also pass. Independent Luna delta reran the expanded GUI suite: **398 checks, 0 failures, 63 emulated presses**. Logs: `.tools/mobile-repair-{import,gui,gui-render,pointer,capture}.log` and `.tools/mobile-qa/framing-delta.log`; commands in `.tools/mobile-repair-framing.md`. No engine errors/warnings/leaks were found. [Lead-reviewed tall repair capture](docs/previews/godot_mobile_repair_fullscreen.png). The actual iOS build including this followup succeeded, as recorded below.
 
 ## Implemented repair slice
 
@@ -53,7 +53,16 @@ Engine: Godot **4.5.2.stable.official.6ce3de25a**, Windows desktop. Final implem
 
 These are desktop/headless checks and desktop Mobile-renderer captures. No physical iPhone playtest, sustained iPhone 13 FPS, signed build, or complete-game claim is made.
 
-## Verified Stage 2 iOS artifact
+## Latest verified iPhone 13 correction IPA
+
+Source `7d445cef4bb5e27561d05d036bbe6fd9d7fecfdb`, reviewed and pushed to `origin/main`. [Linux 45265035701](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035701), [macOS/iOS 45265035761](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035761) and [preparation 45265036138](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265036138) all succeeded. Linux and macOS each passed foundation **245**, backend **1,118**, pointer **2,731**, mobile UI **398** (63 observed emulated presses), customer routes **31**, and six Python helpers, with no failed checks. iOS then exported Xcode, compiled Release iPhoneOS arm64 (`BUILD SUCCEEDED`) and verified the unsigned IPA.
+
+- [Current unsigned IPA artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035761/artifacts/14862961062): ZIP **27,860,788 bytes**, SHA-256 `ef517bcc1eabf99e1a75ba50bbcae452ab4af45957ffbfeb1c34c040e6b96992`; expires `2026-11-30T21:02:39Z` (2026-12-01 00:02:39 Moscow).
+- [Current Xcode project artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45265035761/artifacts/14862328415): ZIP **113,455,158 bytes**, SHA-256 `6ff08d2a2be68906d71ec67127a0b66570e13de39922e0bf15383f6162026619`.
+- Retained local file: `build/mobile-ui-release/FlashMobileShop-unsigned.ipa`, **27,973,097 bytes**, SHA-256 `38737b5c031bc567a5b0e5e44922225592e39d0cf64daf4126d055f4b5c1ff05`. The downloaded ZIP matched the GitHub digest. `py -3.12 tools/ci/check_ipa.py build/mobile-ui-release/FlashMobileShop-unsigned.ipa` independently passed: unsigned iPhoneOS arm64 executable and Godot resource pack verified.
+- External signing remains required. No physical device, iOS safe-area, sustained FPS or complete-game result is claimed. Generated IPA/ZIP files remain ignored.
+
+## Historical Stage 2 IPA (before iPhone 13 correction)
 
 Source: `8104eefdb2823c261212aa1551266b534ac333bb`. The macOS job exported the Release Xcode project, compiled the actual iPhoneOS arm64 executable (`BUILD SUCCEEDED`), packaged the IPA and passed `tools/ci/check_ipa.py`. Signing is external; physical-device testing remains outstanding.
 
@@ -81,11 +90,17 @@ The five original tools passed Blender source reopen, GLB round-trip, geometry/n
 
 - `8104eefdb2823c261212aa1551266b534ac333bb` — complete first battery repair with durable saves and customer recovery, reviewed and pushed to `origin/main`; Linux/macOS checks and actual unsigned arm64 IPA succeeded as linked above.
 
+- `4b736c0e538a399f45868bcbba02f626f9e835a9` — reviewed/pushed Button touch, fullscreen and safe-area fixes; initial clean CI capture-path failure resolved below.
+- `a68b7b88f22790a5f09f7c01491e2fd95a416b61` — reviewed/pushed generated capture path correction, preserving strict resource gates.
+- `7d445cef4bb5e27561d05d036bbe6fd9d7fecfdb` — reviewed/pushed tall-screen repair framing and exact camera restoration; latest Linux/macOS/unsigned IPA and local artifact verification succeeded.
+
 ## Exact next task
 
-After the active iPhone usability repair is verified, pushed and rebuilt, start one bounded Stage 3 inventory/delivery task: inspect the existing inventory/ledger contracts, design versioned save migration, then implement a real spare-parts delivery/receipt flow with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed battery repair and reviewed models, validate save compatibility, stock/cash invariants and physical receipt interaction, review the diff, then commit/push and update this file. Do not change the existing repair state machine unless the new contract requires it.
+First collect a physical iPhone 13 retest of the NEW `7d445ce` IPA: language and pause/resume taps, customer accept/decline, bench entry, battery purchase/back, safe notch/home-indicator margins and fullscreen shop/repair framing. Preserve the existing user profile when updating. Fix any device-specific issue before feature expansion.
 
-Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. The active input/fullscreen correction still requires a newly built verified IPA; a signed build and physical iPhone playtest are still outstanding.
+After device usability feedback, start one bounded Stage 3 inventory/delivery task: inspect inventory/ledger contracts, design versioned save migration, then implement real spare-parts delivery/receipt with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed repair/models, validate save compatibility, stock/cash invariants and physical receipt, review, commit/push and update this file. Do not change the repair state machine unless the new contract requires it.
+
+Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. The corrected unsigned IPA is built and verified; external signing and physical iPhone retest remain outstanding.
 
 ## Tooling and references
 
