@@ -12,6 +12,8 @@ Stage 2 is complete and pushed as `8104eefdb2823c261212aa1551266b534ac333bb`. In
 
 ## iPhone 13 input and fullscreen correction
 
+Reviewed fix `4b736c0e538a399f45868bcbba02f626f9e835a9` was pushed to `origin/main`. Its first hosted validation correctly failed on the new test capture output being treated as a missing resource. The followup moves generated output to `user://captures` without loosening any CI/resource check. A fresh copy of 101 tracked files without caches, ignored files, raw sources or capture output passed resource validation; headless 292/0 and rendered 293/0 checks passed again. Evidence: `.tools/mobile-ui-followup-clean-resources.log`, `mobile-ui-followup-headless.log`, `mobile-ui-followup-render.log`.
+
 - Enabled standard Button touch-to-mouse emulation. World gestures ignore only emulated mouse events, retaining native touch and hardware mouse. GUI-owned fingers remain excluded from world input through drag/release; GUI tracking stores only actual GUI touches. The lead rejected an intermediate filter that would have blocked world touches.
 - Set canvas_items stretch aspect to expand. A rendered old-configuration 390x844 diagnostic showed a 76-pixel top/bottom letterbox offset. The corrected real engine run maps the expanded logical viewport to the full 390x844 window with zero offset; this is desktop reproduction of iPhone 13 proportions, not device certification.
 - Convert the OS safe area through the viewport transform and screen/window origins, clamp all four edges and defer layout until the root has its size. Pause/confirmation use the same safe margins; a full-viewport blocker prevents gutter/covered-button click-through. Confirmation accept/cancel/Escape and RU/EN labels remain functional.

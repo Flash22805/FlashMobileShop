@@ -223,8 +223,12 @@ func run() -> void:
  root.size = Vector2i(390, 844)
  await settle()
  if "--capture-mobile-ui" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+  var capture_directory: String = "user://captures"
+  var directory_error: Error = DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(capture_directory))
+  var capture_path: String = capture_directory.path_join("mobile-ui-390x844.png")
   await RenderingServer.frame_post_draw
-  check(root.get_texture().get_image().save_png("res://.tools/mobile-ui-390x844.png") == OK, "render capture saved")
+  check(directory_error == OK and root.get_texture().get_image().save_png(capture_path) == OK, "render capture saved")
+  print("MOBILE UI CAPTURE: ", ProjectSettings.globalize_path(capture_path))
  print("MOBILE UI: ", checks, " checks, ", failures, " failures; emulated presses=", probe.emulated_presses)
  game.queue_free()
  probe.queue_free()
