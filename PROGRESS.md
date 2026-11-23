@@ -6,7 +6,7 @@ Last updated: 2026-11-23
 
 The first Stage 2 battery-service loop is implemented and lead-reviewed locally. It uses the detailed imported phone, five original repair tools, physical mouse/touch gestures, ordered reassembly, customer payment, stock/accounting, and validated persistent saves. The Flash-costumed employee and reviewed shop remain intact. This is one complete repair type for Astra One, not a finished game.
 
-Local review is complete. Independent clean-copy QA passed the foundation, backend, pointer and customer-route suites and both real-player blocked-route probes. A subsequent manual-load reconciliation fix passed targeted local regressions; its clean-copy retake and the hosted iOS release build remain release gates. The latest pushed milestone is `4c558c99af29f91adf4ee0a61c9bcf5a14cd488d` (reviewed repair-tool assets). Its Linux validation [45246376201](https://github.com/Flash22805/FlashMobileShop/actions/runs/45246376201) and unsigned iOS build [45246376099](https://github.com/Flash22805/FlashMobileShop/actions/runs/45246376099) succeeded; that artifact still contains Stage 1 gameplay, before this repair implementation.
+Stage 2 is complete and pushed as `8104eefdb2823c261212aa1551266b534ac333bb`. Independent clean-copy QA and the final manual-load delta retake passed. Linux validation [45255852718](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255852718), preparation [45255852943](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255852943), and the actual unsigned iOS build [45255856369](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369) all succeeded for that source. This IPA includes the battery-repair loop.
 
 ## Implemented repair slice
 
@@ -21,17 +21,26 @@ Local review is complete. Independent clean-copy QA passed the foundation, backe
 
 ## Verification evidence
 
-Engine: Godot **4.5.2.stable.official.6ce3de25a**, Windows desktop. Final implementation-author logs are under ignored `.tools/root-stage2/`; final independent clean-copy logs will be under `.tools/qa-final-stage2/`.
+Engine: Godot **4.5.2.stable.official.6ce3de25a**, Windows desktop. Final implementation-author logs are under ignored `.tools/root-stage2/`; final independent clean-copy logs are under `.tools/qa-final-stage2/`.
 
 - `py -3.12 tools/ci/run_logged.py --log .tools/root-stage2/foundation-final.log --timeout 180 -- .tools/godot-4.5.2/Godot_v4.5.2-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd` — **245 checks, 0 failures**. Preserves foundation regressions; the count includes both-language strings, not 245 new mechanics.
 - Equivalent logged `--script res://tests/run_backend.gd` — **1,118 passed, 0 failed**; `--script res://tests/run_pointer.gd` — **2,731 passed, 0 failed**; `--script res://tests/run_customer_routes.gd` — **31 passed, 0 failed**. Latest targeted logs: `.tools/edge-load-pointer-verified.log` and `.tools/edge-load-routes.log`. Geometry restoration checks account for many pointer assertions. The pointer suite actually injects mouse events for the first order and ScreenTouch/ScreenDrag for the second/rework order.
 - Import, resource validation, read-only repair-tool GLB validation, and headless launch with `-- --test-mode --test-slot=root-stage2-launch` passed. `py -3.12 -m unittest discover -s tools/ci -p 'test_*.py' -v` — **6 passed**. `git diff --check` passed.
-- Independent clean-base QA in `.tools/qa-final-stage2/REPORT.md` passed 245 foundation, 1,118 backend, 2,730 pointer, 15 customer-route and 6 helper checks, plus actual player-walk counter/exit recovery probes, clean import/resources/launch and all five GLB validations. The later manual-load scene fix is covered by the targeted 2,731/31 retake above; independent delta retake and hosted CI will verify the final release source.
+- Independent clean-base QA in `.tools/qa-final-stage2/REPORT.md` passed 245 foundation, 1,118 backend, 2,730 pointer, 15 customer-route and 6 helper checks, plus actual player-walk counter/exit recovery probes, clean import/resources/launch and all five GLB validations. Independent final delta QA in `.tools/qa-final-stage2/DELTA.md` refreshed the four changed scripts/tests and their UIDs from source `8104eef`, verified matching hashes before/after, and passed import/resources, 2,731 pointer and 31 customer-route checks. No errors, warnings or ObjectDB leaks were found. Protected configuration and all five model hashes remained identical. Hosted Linux and macOS CI independently passed the final 245/1,118/2,731/31 suites and six Python helpers.
 - A separate Luna QA reproduced the old candidate's stopped-customer defect using actual player movement and production rerouting, and confirmed the unreadable wrong-family tag. Those findings drove the current retry and billboard fixes; historical report: `.tools/qa-stage2/REPORT.md`. That older candidate is deliberately frozen and is not the release source.
 - Clean resource gate: `.tools/clean-resource-gate` started without `.godot` or `tools/capture/output`; fresh import, resources and isolated launch passed with capture output still absent. The repair capture default is `user://captures/repair`; explicit `--capture-dir` overrides remain available.
 - Mobile Vulkan captures at **720x1280 on RTX 4060 Laptop GPU** show opened, battery-removed and reassembled/passed-QC states in RU and EN. Lead reviewed actual screenshots, including grounded parts and readable family labels. Capture states are deterministic; separate pointer tests prove the gesture flow.
 
 These are desktop/headless checks and desktop Mobile-renderer captures. No physical iPhone playtest, sustained iPhone 13 FPS, signed build, or complete-game claim is made.
+
+## Verified Stage 2 iOS artifact
+
+Source: `8104eefdb2823c261212aa1551266b534ac333bb`. The macOS job exported the Release Xcode project, compiled the actual iPhoneOS arm64 executable (`BUILD SUCCEEDED`), packaged the IPA and passed `tools/ci/check_ipa.py`. Signing is external; physical-device testing remains outstanding.
+
+- [Unsigned IPA artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369/artifacts/14857941879), `FlashMobileShop-unsigned-IPA`: ZIP 27,855,545 bytes; SHA-256 `48dad3ffb01814d050ea7da64c3ffd30b4c9b877a0d3d6c84db73033863d28a0`.
+- [Xcode project artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45255856369/artifacts/14857612187), `FlashMobileShop-iOS-Xcode-project`: ZIP 113,449,808 bytes; SHA-256 `46720fb46eb4fe23d0dba820e7aec3f91d0cc315025ba9e39c03be11ca2f45d1`.
+- GitHub retention expires 2026-11-30 at approximately 20:09 UTC. Local retained IPA: `build/stage2-release/FlashMobileShop-unsigned.ipa`, 27,967,842 bytes; SHA-256 `b83f0fe6e7d11711fc62dbca648cfec34e4f19ac75de0ee3dd58aa91302d3642`.
+- The downloaded artifact ZIP hash matched GitHub's digest. Independent local command `py -3.12 tools/ci/check_ipa.py build/stage2-release/FlashMobileShop-unsigned.ipa` succeeded: unsigned iPhoneOS arm64 executable and Godot resource pack verified. Generated build files remain ignored.
 
 ## CI and assets
 
@@ -48,13 +57,15 @@ The five original tools passed Blender source reopen, GLB round-trip, geometry/n
 - `f84caa10bfc6535fdd959d3bd9cc351d50d21704` — workflow log-context fix; `fbc2ee86067827064819df39335c18db3dd1e5f7` — writable capture output. Both were pushed and their CI failures resolved.
 - `b4d20a8fc7e0f95fcbf85443b26642dc4accb584` — mobile texture imports required by iOS; actual unsigned arm64 Xcode/IPA build [45237998120](https://github.com/Flash22805/FlashMobileShop/actions/runs/45237998120) succeeded. Downloaded foundation IPA was independently verified at `build/stage1-release/FlashMobileShop-unsigned.ipa`, SHA-256 `f3f5a2537e648a1566846986286cfec1122d36b19d7b710514e09f020659ef80`.
 - `93b86bf` — successful iOS evidence documented and pushed.
-- `4c558c99af29f91adf4ee0a61c9bcf5a14cd488d` — original detailed repair tools, reviewed and pushed; Linux and iOS checks succeeded as linked above.
+- `4c558c99af29f91adf4ee0a61c9bcf5a14cd488d` — original detailed repair tools, reviewed and pushed; Linux [45246376201](https://github.com/Flash22805/FlashMobileShop/actions/runs/45246376201) and iOS [45246376099](https://github.com/Flash22805/FlashMobileShop/actions/runs/45246376099) checks succeeded.
+
+- `8104eefdb2823c261212aa1551266b534ac333bb` — complete first battery repair with durable saves and customer recovery, reviewed and pushed to `origin/main`; Linux/macOS checks and actual unsigned arm64 IPA succeeded as linked above.
 
 ## Exact next task
 
-Commit/push the reviewed repair milestone, complete the independent manual-load delta retake, follow Linux/macOS CI through actual unsigned IPA verification, and record the source SHA, run and artifact links here. Do not publish an unbuilt repair IPA or claim the older visual-foundation IPA includes repair.
+Start one bounded Stage 3 inventory/delivery task: inspect the existing inventory/ledger contracts, design versioned save migration, then implement a real spare-parts delivery/receipt flow with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed battery repair and reviewed models, validate save compatibility, stock/cash invariants and physical receipt interaction, review the diff, then commit/push and update this file. Do not change the existing repair state machine unless the new contract requires it.
 
-After that gate, start one bounded Stage 3 inventory/delivery task: a real spare-parts delivery/receipt flow with an authored 3D package, stock reservation and accounting, preserving the passed battery repair. Design the save migration before adding inventory states. Further fault types, sales, day/progression systems, audio and device profiling remain future work; no placeholder expansion was started.
+Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. No blocker remains for the completed Stage 2 release; a signed build and physical iPhone playtest are still outstanding.
 
 ## Tooling and references
 
