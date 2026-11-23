@@ -8,6 +8,7 @@ on:
       - 'export_presets.cfg'
       - 'scenes/**'
       - 'scripts/**'
+      - 'tools/**'
       - '.github/workflows/ios.yml'
 jobs:
   export-ios:
