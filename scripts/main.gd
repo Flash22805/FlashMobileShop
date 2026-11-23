@@ -165,7 +165,7 @@ func exit_inspection() -> void:
 func _capture() -> void:
  get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
  get_tree().root.content_scale_size = Vector2i(720, 1280)
- var output: String = "res://tools/capture/output"
+ var output: String = "user://captures"
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--capture-dir="):
    output = arg.trim_prefix("--capture-dir=")

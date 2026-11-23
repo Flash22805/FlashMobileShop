@@ -83,3 +83,9 @@ The shop, detailed furniture, lighting, camera and touch interaction, one animat
 - Updated `.github/workflows/ios.yml` and `.github/workflows/validate.yml`: job-level `CI_LOG_DIR` now uses `build/ios-logs` and `build/validation-logs`; failure artifact paths use those same directories. `$RUNNER_TEMP` remains in shell commands for exported build products. Inspection found no other job-level `runner.*` expressions.
 - GitHub rejected runs 45189197422 and 45189199797 before jobs started because the job-level environment expressions used `runner.temp`. The corrected workflows are pending rerun. This local edit has not been committed or pushed; GitHub Actions syntax has not been claimed as locally verified.
 - Latest Stage 1 checks reported for the masked employee: Godot 4.5.2 import and resource checks passed, 76 checks passed, visual captures reviewed; logs `.tools/release-*.log`. No IPA has been built.
+
+## CI capture output path fix (2026-11-23)
+
+- Latest `main` CI runs 45189761156 (Linux) and 45189761155 (macOS) started successfully; helper tests, clean import, and scene launch passed. Resource validation failed with `scripts/main.gd: missing resource: tools/capture/output`.
+- Changed `_capture()` default output from the ignored repository path `res://tools/capture/output` to writable runtime path `user://captures`; `--capture-dir` still overrides the destination. This is pending CI rerun.
+- Validation of this change: pending. The prior code revision passed all 76 foundation checks; they were not rerun for this capture-path-only change. No workflow changes, commit, or push.
