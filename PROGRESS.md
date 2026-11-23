@@ -4,7 +4,7 @@ Last updated: 2026-11-23
 
 ## Status
 
-Stage 1 visual foundation was pushed to `main` as commit `18e3125fbb80b120873116d3546691e3b61ffe5a`. Latest QA on masked employee: Godot 4.5.2 import and resource validation passed, all 76 checks passed, and visual captures were reviewed; logs are in `.tools/release-*.log`. GitHub rejected both Stage 1 CI workflows before any jobs started (runs [45189197422](https://github.com/Flash22805/FlashMobileShop/actions/runs/45189197422) and [45189199797](https://github.com/Flash22805/FlashMobileShop/actions/runs/45189199797), `jobs=[]`) because `runner.temp` was used in job-level `env`. This correction changes log paths to relative build directories; CI rerun is pending. No IPA exists or is claimed. There is no repair loop, economy, payment, save/recovery, completed gameplay, or real-iPhone performance claim.
+Current branch: `main`, based on `fbc2ee86067827064819df39335c18db3dd1e5f7`. The Stage 1 visual foundation was pushed as `18e3125fbb80b120873116d3546691e3b61ffe5a`. Latest CI: Linux run [45190196689](https://github.com/Flash22805/FlashMobileShop/actions/runs/45190196689) succeeded. macOS run [45190196734](https://github.com/Flash22805/FlashMobileShop/actions/runs/45190196734) passed import, resources, 76 checks, and launch, then Godot iOS export configuration validation failed without a diagnostic. Godot 4.5.2 source shows this blank-error path when ETC2/ASTC texture import is disabled. The required project setting has now been added and locally verified; lead review, push, and cloud rerun are pending. No IPA or Xcode build success is claimed. There is no repair loop, economy, payment, save/recovery, completed gameplay, or real-iPhone performance claim.
 
 ## Stage 1 QA evidence (2026-11-23)
 
@@ -89,3 +89,11 @@ The shop, detailed furniture, lighting, camera and touch interaction, one animat
 - Latest `main` CI runs 45189761156 (Linux) and 45189761155 (macOS) started successfully; helper tests, clean import, and scene launch passed. Resource validation failed with `scripts/main.gd: missing resource: tools/capture/output`.
 - Changed `_capture()` default output from the ignored repository path `res://tools/capture/output` to writable runtime path `user://captures`; `--capture-dir` still overrides the destination. This is pending CI rerun.
 - Validation of this change: pending. The prior code revision passed all 76 foundation checks; they were not rerun for this capture-path-only change. No workflow changes, commit, or push.
+
+## iOS export configuration fix (2026-11-23)
+
+- CI state on base `fbc2ee86067827064819df39335c18db3dd1e5f7`: Linux run 45190196689 succeeded. macOS run 45190196734 passed clean import, resource validation, all 76 checks, and headless launch, then Godot export configuration validation failed with a blank diagnostic before Xcode.
+- Confirmed against Godot 4.5.2 `editor_export_platform_apple_embedded.cpp` (`has_valid_project_configuration`, lines 2148–2150): iOS export is invalid when `ResourceImporterTextureSettings::should_import_etc2_astc()` is false, without setting an error string. The official Godot 4.5 ProjectSettings reference names the setting `rendering/textures/vram_compression/import_etc2_astc`.
+- Added `textures/vram_compression/import_etc2_astc=true` under `[rendering]` in `project.godot`. Existing Mobile renderer settings remain unchanged.
+- Verification: `py -3.12 tools/ci/run_logged.py --log .tools/ios-export-config-import.log --timeout 300 -- .tools/godot-4.5.2/Godot_v4.5.2-stable_win64_console.exe --headless --editor --path . --quit` exited successfully; neither this import log nor the settings-probe log contains `ERROR` or `SCRIPT ERROR`. A temporary GDScript queried the effective `ProjectSettings` value using Godot 4.5.2 and printed `rendering/textures/vram_compression/import_etc2_astc=true`; the probe file was removed.
+- The 76-check suite was not rerun locally for this configuration-only change. The change is uncommitted and unpushed; lead diff review and the cloud workflow rerun are pending. No successful iOS export, Xcode build, or IPA is claimed.
