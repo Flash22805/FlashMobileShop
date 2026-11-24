@@ -5,6 +5,7 @@ var checks: int = 0
 var failures: int = 0
 var capture: bool = false
 var previous: Vector2
+var observed_hints: Array[String] = []
 
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, label: String) -> void:
@@ -12,6 +13,19 @@ func check(ok: bool, label: String) -> void:
  if not ok:
   failures += 1
   printerr("FAIL REPAIR UX: ", label)
+
+func observe_hint(message_key: String) -> void:
+ observed_hints.append(message_key)
+
+func economy_snapshot() -> Dictionary:
+ return {
+  "cash": game.session.domain.cash,
+  "inventory": game.session.domain.inventory.duplicate(true),
+  "ledger": game.session.domain.ledger.duplicate(true)
+ }
+
+func check_economy_unchanged(before: Dictionary, label: String) -> void:
+ check(economy_snapshot() == before, label)
 
 func frames(count: int = 4) -> void:
  for i in range(count): await process_frame
@@ -98,6 +112,94 @@ func ring_gesture(index: int, tightening: bool) -> void:
   var counter_key: String = "guide_screws_tightened" if tightening else "guide_screws_removed"
   check(game.hud.hint.text.contains(ShopLocale.text(counter_key) % (index + 1)), "HUD live screw count " + str(index + 1))
  check(game.gestures.all_touches.is_empty(), "no retained finger")
+
+func direct_tightening_regression() -> void:
+ var workspace: RepairWorkspace = game.workspace
+ var domain: RepairDomain = game.session.domain
+ var fixture: Dictionary = domain.snapshot()
+ var economy_before: Dictionary = economy_snapshot()
+ var node: Node3D = game.phone.find_part("Screw_00")
+ var home: Vector3 = workspace.original_part_transforms[str(node.name)].origin
+ var center: Vector2 = point(node)
+ var start: Vector2 = center + Vector2(12, 0)
+ check(domain.order.get("phase") == "tighten_screws" and workspace.screw_pending(0), "direct fixture is a valid pending-tightening state")
+ check(node.visible and node.global_position.distance_to(home) > 0.1, "direct fixture uses the real screw parked in the tray")
+
+ # A partial direct gesture, unlike a completed turn, must remain a no-op.
+ observed_hints.clear()
+ workspace.hint_changed.connect(observe_hint)
+ await touch(start, true)
+ check(workspace.pointer_candidate.get("kind") == "screw" and not workspace.pointer_candidate.get("assisted", false), "partial gesture starts on direct screw head")
+ for step in range(1, 7): await move(center + Vector2.from_angle(TAU * step / 32.0) * 12)
+ await touch(center + Vector2.from_angle(TAU * 6.0 / 32.0) * 12, false)
+ workspace.hint_changed.disconnect(observe_hint)
+ check(not workspace.busy and game.session.pending_action.is_empty(), "incomplete direct circle never prepares an action")
+ check(int(domain.order.tightened_screws) == int(fixture.order.tightened_screws) and domain.order.phase == "tighten_screws", "incomplete direct circle does not advance phase or screw counter")
+ check(observed_hints.has("turn_screw"), "incomplete direct circle retains turn guidance")
+ check_economy_unchanged(economy_before, "incomplete direct circle leaves economy unchanged")
+
+ # Cancellation during a live direct rotation restores the actual mesh.
+ var screw_transform: Transform3D = node.global_transform
+ await touch(start, true)
+ for step in range(1, 7): await move(center + Vector2.from_angle(TAU * step / 32.0) * 12)
+ await touch(center + Vector2.from_angle(TAU * 6.0 / 32.0) * 12, false, 0, true)
+ check(node.global_transform.is_equal_approx(screw_transform), "canceled direct circle restores real screw transform")
+ check(not workspace.busy and game.session.pending_action.is_empty(), "canceled direct circle never prepares an action")
+ check(int(domain.order.tightened_screws) == int(fixture.order.tightened_screws) and domain.order.phase == "tighten_screws", "canceled direct circle does not advance phase or screw counter")
+ check_economy_unchanged(economy_before, "canceled direct circle leaves economy unchanged")
+
+ # Complete the same gesture with a wrong tool; domain validation must reject it.
+ await select_tool("meter")
+ var home_screen: Vector2 = game.camera.unproject_position(home)
+ await touch(start, true)
+ check(workspace.pointer_candidate.get("kind") == "screw" and not workspace.pointer_candidate.get("assisted", false), "wrong-tool probe still starts as a direct screw gesture")
+ for step in range(1, 33): await move(center + Vector2.from_angle(TAU * step / 32.0) * 12)
+ await touch(home_screen, false)
+ check(not workspace.busy and game.session.pending_action.is_empty(), "wrong-tool direct turn is rejected without animation")
+ check(int(domain.order.tightened_screws) == int(fixture.order.tightened_screws) and domain.order.phase == "tighten_screws", "wrong-tool direct turn does not advance phase or screw counter")
+ check(int(domain.order.mistakes) == int(fixture.order.mistakes) + 1, "wrong-tool direct turn reaches domain tool validation")
+ check_economy_unchanged(economy_before, "wrong-tool direct turn leaves economy unchanged")
+
+ # Restore the valid fixture after the intentional rejection, then test a real
+ # native touch circle lifted at the tray. The action must animate home and
+ # commit exactly once through the existing controller.
+ check(domain.restore(fixture), "restore valid tightening snapshot after invalid probes")
+ game.session.save_manual()
+ workspace.rebuild_from_state()
+ game.hud.refresh()
+ await frames()
+ await select_tool("ph000")
+ check(domain.snapshot() == fixture, "direct regression begins from the exact valid fixture")
+ center = point(node)
+ start = center + Vector2(12, 0)
+ home_screen = game.camera.unproject_position(home)
+ check(not workspace._near_part(start, home, 30.0), "direct release point remains far from screw home")
+ observed_hints.clear()
+ workspace.hint_changed.connect(observe_hint)
+ await touch(start, true)
+ check(workspace.pointer_candidate.get("kind") == "screw" and int(workspace.pointer_candidate.get("index", -1)) == 0 and not workspace.pointer_candidate.get("assisted", false), "native touch captures expected real tray screw directly")
+ for step in range(1, 33): await move(center + Vector2.from_angle(TAU * step / 32.0) * 12)
+ check(absf(workspace.screw_rotation) >= RepairWorkspace.SCREW_TURN, "direct circle reaches real turn threshold")
+ check((int(domain.order.tightened_screws) & 1) == 0, "direct gesture waits for release before domain commit")
+ await touch(start, false)
+ check(start.distance_to(home_screen) > 30.0, "native touch releases at the tray, beyond the old home radius")
+ check(workspace.busy and game.session.pending_action.get("action", "") == "tighten_screw", "valid direct turn enters existing controller animation")
+ check(int(domain.order.tightened_screws) == 0, "direct turn remains uncommitted while screw animates home")
+ await settled()
+ workspace.hint_changed.disconnect(observe_hint)
+ check(int(domain.order.tightened_screws) == 1 and domain.order.phase == "tighten_screws", "direct tray release tightens only expected index and keeps phase")
+ check(node.global_position.is_equal_approx(home), "directly tightened real screw animates back to its actual home")
+ check(observed_hints.count("repair_step_updated") == 1, "direct tightening updates the step counter exactly once")
+ check(not observed_hints.has("drop_on_phone"), "direct tray release never emits generic phone-drop feedback")
+ check(game.hud.hint.text.contains(ShopLocale.text("guide_screws_tightened") % 1), "direct tightening shows counter value one")
+ check_economy_unchanged(economy_before, "direct tightening leaves cash, stock, and ledger unchanged")
+
+ check(domain.restore(fixture), "restore tightening fixture before assisted regression")
+ game.session.save_manual()
+ workspace.rebuild_from_state()
+ game.hud.refresh()
+ await frames()
+ check(domain.snapshot() == fixture, "eight assisted assertions retain their original valid fixture")
 
 func readable_layout_checks() -> void:
  var hud: ShopHUD = game.hud
@@ -202,11 +304,15 @@ func run() -> void:
   check(meter.global_transform.is_equal_approx(home) and workspace.pointer_candidate.is_empty(), interruption + " restores group")
   check(workspace.probe_homes.is_empty() and not workspace.busy, interruption + " clears transient probes")
   await touch(edge, false)
+ observed_hints.clear()
+ workspace.hint_changed.connect(observe_hint)
  await touch(start, true)
  await move(workspace.guidance.band().position + Vector2(30,80))
  await touch(workspace.guidance.band().position + Vector2(30,80), false)
+ workspace.hint_changed.disconnect(observe_hint)
  check_phase("diagnose")
  check(meter.global_transform.is_equal_approx(home), "invalid release restores meter")
+ check(observed_hints.has("drop_on_phone"), "invalid meter release retains phone-drop feedback")
  var probe_transforms: Dictionary = {}
  for child in meter.get_children():
   if "probe" in str(child.name).to_lower(): probe_transforms[child] = child.transform
@@ -394,6 +500,7 @@ func run() -> void:
  await perform("connect_flex", {"tool":"spudger", "part":"flex_cable", "target":"connector"})
  check_phase("tighten_screws")
  await select_tool("ph000")
+ await direct_tightening_regression()
  for index in range(8): await ring_gesture(index, true)
  check_phase("replace_cover")
  check(not game.session.domain.order.get("paid", false) and game.session.domain.cash == 148500, "wheel never pays or auto finishes")

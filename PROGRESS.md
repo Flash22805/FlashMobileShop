@@ -4,7 +4,17 @@ Last updated: 2026-11-24 (Europe/Moscow)
 
 ## Current status
 
+**Active milestone: tightening endpoint hotfix.** Implemented and lead-reviewed: completed direct and assisted screw turns now both animate the real screw home, without requiring release over a tiny seating point. Tool/order/turn validation and legitimate part/meter drop feedback remain intact. Independent QA passed; a new hosted iOS build remains required. The previous `765bb28` IPA has the direct-tightening defect.
+
 **Latest reviewed release: repair guidance and usable gestures, `765bb28e0939ef7db2a85a659aaa58ceda56de46`.** Implementation, lead diff/render review, independent QA, Linux/macOS validation and the actual Xcode arm64 build all passed. The new IPA was downloaded, hashed and independently verified locally. The meter visibly follows the finger above the phone; readable step/tool/drop guidance and a large gesture-driven screw wheel replace the unclear interaction. Original models, repair domain, accounting and saves are unchanged. Physical iPhone 13 retesting remains the next gate; the older `7d445ce` IPA predates this UX improvement.
+
+## Tightening endpoint regression
+
+- Removed only the obsolete direct-tightening 30-logical-pixel home-release rejection. Existing controller animation and domain commit own placement, screw masks, validation and saves; no model, backend, schema, economy, UI layout or general feedback text changed.
+- Added a native ScreenTouch/ScreenDrag regression on the actual tray screw: full direct turn, release still at the tray, expected home animation, exactly one counter/mask increment, no `drop_on_phone`, unchanged cash/stock/ledger. Incomplete turn, cancellation and wrong tool still reject. All eight assisted-tightening assertions remain. Invalid meter release still emits legitimate drop feedback.
+- Negative control before the fix: `.tools/tighten-baseline-ux.log` — 1,341 passed / **6 failed**, reproducing missing animation/home/counter and the misleading prompt. Same expanded suite after fix: **1,347 passed / 0 failed**, `.tools/tighten-ux.log`; existing full pointer suite: **2,731/0**, `.tools/tighten-pointer.log`; headless editor check passed, `.tools/tighten-import.log`.
+- Independent Luna QA reran the final suite: **1,347/0**, strict resource check passed, both source hashes unchanged, no engine errors/warnings/leaks. Commands/hashes: `.tools/tighten-qa.md`, `.tools/tighten-qa-ux.log`, `.tools/tighten-qa-resources.log`. Checks are desktop synthetic input, not physical iPhone validation.
+- Next feature stage remains Stage 3 inventory/delivery: versioned save migration, ordering spare parts, physical receipt/unpacking of an authored 3D parcel, stock reservation and expense accounting. This hotfix does not implement that stage.
 
 ## Repair guidance and gesture UX
 

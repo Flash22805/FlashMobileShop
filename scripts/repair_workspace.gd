@@ -285,10 +285,6 @@ func _pointer_up(screen: Vector2) -> void:
   var index: int = int(candidate.get("index", -1))
   var phase: String = str(controller.domain.order.get("phase", ""))
   var action: String = "tighten_screw" if phase == "tighten_screws" else "remove_screw"
-  if action == "tighten_screw" and not candidate.get("assisted", false) and not _near_part(screen, candidate["home"], 30.0):
-   hint_changed.emit("drop_on_phone")
-   rebuild_from_state()
-   return
   var payload := {"tool": selected_tool, "index": index, "rotation": rotation_amount, "target": "phone" if action == "tighten_screw" else "tray"}
   _start_action(action, payload, candidate.get("node") as Node3D, _screw_tray_point(index) if action == "remove_screw" else candidate["home"])
   return
