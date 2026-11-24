@@ -19,17 +19,23 @@ var shop_pose: Dictionary
 var customer_destination: Vector3
 var customer_going_out: bool = false
 var customer_reentering: bool = false
+var customer_waiting_offscreen: bool = false
 var customer_cycle: int = 0
 var customer_retry_seconds: float = 0.0
+var customer_cooldown_seconds: float = 0.0
+var application_focused: bool = true
 const CUSTOMER_RETRY_INTERVAL: float = 0.4
+const CUSTOMER_RETURN_DELAY_SECONDS: float = 60.0
 var test_mode: bool = false
 var test_slot: String = "qa-run"
+var test_load_existing_profile: bool = false
 var capture_mode: String = ""
 const CUSTOMER_NAMES: Array[String] = ["Алексей", "Нина", "Марк", "Майя"]
 
-func configure_test_mode(slot: String = "qa-run") -> void:
+func configure_test_mode(slot: String = "qa-run", load_existing_profile: bool = false) -> void:
  test_mode = true
  test_slot = slot
+ test_load_existing_profile = load_existing_profile
 
 func _ready() -> void:
  _lighting()
@@ -51,6 +57,7 @@ func _ready() -> void:
  hud.load_requested.connect(_load_manual)
  hud.new_game_requested.connect(_new_game)
  hud.cancel_order_requested.connect(_cancel_order)
+ hud.phone_selection_requested.connect(_select_current_phone)
  hud.motion_changed.connect(_set_reduced_motion)
  hud.language_changed.connect(_set_language)
  var args: PackedStringArray = OS.get_cmdline_user_args()
@@ -59,7 +66,7 @@ func _ready() -> void:
   if arg.begins_with("--test-slot="): test_slot = arg.trim_prefix("--test-slot=")
  if "--capture-repair" in args: capture_mode = "repair"
  elif "--capture" in args: capture_mode = "foundation"
- var isolated_mode: bool = test_mode or not capture_mode.is_empty()
+ var isolated_mode: bool = (test_mode and not test_load_existing_profile) or not capture_mode.is_empty()
  var slot: String = test_slot if test_mode else ("capture-repair" if capture_mode == "repair" else "capture-shop" if capture_mode == "foundation" else "profile")
  session.start(slot, isolated_mode)
  ShopLocale.language = str(session.domain.settings.get("language", "ru"))
@@ -118,9 +125,14 @@ func _ready() -> void:
  customer.blocked.connect(_reroute_customer)
  player.blocked.connect(_reroute_player)
  customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
- customer.follow(navigation.route(customer.position, customer_destination, player.position))
+ var startup_phase: String = str(session.domain.order.get("phase", ""))
+ if startup_phase in ["complete", "cancelled", "declined"]:
+  _park_customer_for_cooldown()
+ else:
+  customer.follow(navigation.route(customer.position, customer_destination, player.position))
  hud.show_status("waiting")
  ready_for_play = true
+ if customer_waiting_offscreen: hud.show_status("customer_cooldown")
  _on_session_changed()
  foundation_ready.emit()
  if capture_mode == "repair": call_deferred("_capture_repair")
@@ -152,7 +164,9 @@ func _lighting() -> void:
 
 func _physics_process(_delta: float) -> void:
  if not ready_for_play or inspection: return
- if customer != null and not customer.talk and customer.route_points.is_empty():
+ if customer_waiting_offscreen:
+  _advance_customer_schedule(_delta)
+ elif customer != null and not customer.talk and customer.route_points.is_empty():
   customer_retry_seconds += _delta
   if customer_retry_seconds >= CUSTOMER_RETRY_INTERVAL:
    customer_retry_seconds = 0.0
@@ -164,6 +178,12 @@ func _physics_process(_delta: float) -> void:
   if near_bench: hud.action.set_meta("near_bench", true)
   else: hud.action.remove_meta("near_bench")
   hud.refresh()
+
+func _notification(what: int) -> void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+  application_focused = false
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
+  application_focused = true
 
 func _tap(screen: Vector2) -> void:
  if not ready_for_play or inspection: return
@@ -304,6 +324,15 @@ func _buy_battery() -> void:
 func _issue_order() -> void:
  session.issue_order()
 
+func _select_current_phone(order_id: String) -> void:
+ var order: Dictionary = session.domain.order
+ if str(order.get("id", "")) != order_id or str(order.get("phase", "")) in ["offered", "declined", "complete", "cancelled"]:
+  hud.show_status("journal_read_only")
+  return
+ hud.selected_order_id = order_id
+ hud.refresh()
+ _bench_action()
+
 func _cancel_order() -> void:
  if session.cancel_order():
   if workspace.active: exit_repair_workspace()
@@ -313,12 +342,14 @@ func _cancel_order() -> void:
 func _on_order_issued() -> void:
  if workspace.active: exit_repair_workspace()
  _send_customer_out()
+ hud.show_status("payment_received")
 
 func _new_game() -> void:
  if workspace.active: exit_repair_workspace()
  elif inspection: exit_inspection()
  session.new_game()
- _send_customer_out()
+ if _has_fresh_order_state(): _preserve_initial_customer_availability()
+ else: _send_customer_out()
 
 func _save_manual() -> void:
  session.save_manual()
@@ -327,18 +358,17 @@ func _load_manual() -> void:
  if workspace != null: workspace.abort_in_flight()
  if not session.load_manual(): return
  var phase: String = str(session.domain.order.get("phase", ""))
- if phase in ["", "complete", "cancelled", "declined"]:
+ if phase == "":
+  if inspection: exit_inspection()
+  if _has_fresh_order_state(): _preserve_initial_customer_availability()
+  else: _send_customer_out()
+ elif phase in ["complete", "cancelled", "declined"]:
   if inspection: exit_inspection()
   _send_customer_out()
- elif phase == "offered":
-  if inspection: exit_inspection()
- if phase not in ["", "complete", "cancelled", "declined"] and customer_going_out:
-  customer_going_out = false
-  customer_reentering = true
-  customer.talk = false
-  customer_retry_seconds = 0.0
-  customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
-  _reroute_customer()
+ else:
+  if phase == "offered" and inspection: exit_inspection()
+  if customer_going_out or customer_waiting_offscreen:
+   _recall_customer_for_loaded_order()
 
 func _set_language(language: String) -> void:
  session.update_setting("language", language)
@@ -368,29 +398,116 @@ func _customer_arrived() -> void:
   _reroute_customer()
   return
  if customer_going_out:
-  customer_going_out = false
-  customer_reentering = true
-  customer.talk = false
-  customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
-  customer.follow(navigation.route(customer.position, customer_destination, player.position))
+  if _has_fresh_order_state(): _recall_customer_for_loaded_order()
+  else: _park_customer_for_cooldown()
   return
  if customer_reentering:
   customer_reentering = false
  customer.talk = true
  var phase: String = str(session.domain.order.get("phase", ""))
- if session.domain.order.is_empty() or phase in ["complete", "cancelled", "declined"]:
-  var name: String = CUSTOMER_NAMES[customer_cycle % CUSTOMER_NAMES.size()] if ShopLocale.language == "ru" else ["Alex", "Nina", "Mark", "Maya"][customer_cycle % 4]
-  customer_cycle += 1
-  session.create_offer(name)
+ if session.domain.order.is_empty() or phase in ["complete", "cancelled", "declined"]: _make_customer_offer()
  hud.show_status("talk")
 
 func _send_customer_out() -> void:
  if customer == null or navigation == null: return
+ if customer_waiting_offscreen:
+  if _has_fresh_order_state():
+   _start_customer_reentry()
+   return
+  customer_cooldown_seconds = 0.0
+  return
  customer.talk = false
  customer_going_out = true
  customer_reentering = false
  customer_retry_seconds = 0.0
+ customer_cooldown_seconds = 0.0
+ var exit_goal: Vector3 = navigation.nearest_reachable(environment.entrance, customer.position)
+ if customer.position.distance_to(exit_goal) < 0.18:
+  _park_customer_for_cooldown()
+  return
+ if customer.visual != null: customer.visual.visible = true
+ customer.collision_layer = 2
+ customer.collision_mask = 3
+ customer.set_physics_process(true)
  _reroute_customer()
+
+func _park_customer_for_cooldown() -> void:
+ if customer == null: return
+ customer_going_out = false
+ customer_reentering = false
+ customer_waiting_offscreen = true
+ customer_cooldown_seconds = 0.0
+ customer_retry_seconds = 0.0
+ customer.talk = false
+ customer.route_points.clear()
+ customer.moving = false
+ if customer.visual != null: customer.visual.visible = false
+ customer.collision_layer = 0
+ customer.collision_mask = 0
+ customer.set_physics_process(false)
+ if hud != null: hud.show_status("customer_cooldown")
+
+func _advance_customer_schedule(delta: float) -> void:
+ if not customer_waiting_offscreen or delta <= 0.0 or not application_focused or get_tree().paused or inspection:
+  return
+ customer_cooldown_seconds = minf(CUSTOMER_RETURN_DELAY_SECONDS, customer_cooldown_seconds + delta)
+ if customer_cooldown_seconds >= CUSTOMER_RETURN_DELAY_SECONDS:
+  _start_customer_reentry()
+
+func _start_customer_reentry() -> void:
+ if customer == null or navigation == null or not customer_waiting_offscreen: return
+ customer_waiting_offscreen = false
+ customer_cooldown_seconds = 0.0
+ customer_going_out = false
+ customer_reentering = true
+ customer.talk = false
+ if customer.visual != null: customer.visual.visible = true
+ customer.collision_layer = 2
+ customer.collision_mask = 3
+ customer.set_physics_process(true)
+ customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
+ _reroute_customer()
+
+func _recall_customer_for_loaded_order() -> void:
+ if customer == null or navigation == null: return
+ customer_going_out = false
+ customer_waiting_offscreen = false
+ customer_cooldown_seconds = 0.0
+ customer_reentering = true
+ customer.talk = false
+ if customer.visual != null: customer.visual.visible = true
+ customer.collision_layer = 2
+ customer.collision_mask = 3
+ customer.set_physics_process(true)
+ customer_retry_seconds = 0.0
+ customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
+ _reroute_customer()
+
+func _has_fresh_order_state() -> bool:
+ return session != null and session.domain.order.is_empty() and session.domain.history.is_empty()
+
+func _preserve_initial_customer_availability() -> void:
+ if customer == null or navigation == null: return
+ if customer_waiting_offscreen or customer_going_out:
+  _recall_customer_for_loaded_order()
+  return
+ customer_destination = navigation.nearest_reachable(environment.counter + Vector3(0, 0, 0.95), customer.position)
+ if customer.position.distance_to(customer_destination) < 0.16:
+  customer.talk = true
+  _make_customer_offer()
+  hud.show_status("talk")
+  return
+ customer.talk = false
+ if customer.visual != null: customer.visual.visible = true
+ customer.collision_layer = 2
+ customer.collision_mask = 3
+ customer.set_physics_process(true)
+ if customer.route_points.is_empty(): _reroute_customer()
+
+func _make_customer_offer() -> void:
+ var name: String = CUSTOMER_NAMES[customer_cycle % CUSTOMER_NAMES.size()] if ShopLocale.language == "ru" else ["Alex", "Nina", "Mark", "Maya"][customer_cycle % 4]
+ customer_cycle += 1
+ session.create_offer(name)
 
 func _customer_goal() -> Vector3:
  if customer_going_out:

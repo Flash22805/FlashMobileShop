@@ -23,5 +23,7 @@ python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/mobile-ui.log" --timeout 180 -
   "$GODOT_BIN" --headless --path . --script res://tests/run_mobile_ui.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/customer-routes.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_customer_routes.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/order-handoff.log" --timeout 180 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_order_handoff.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/launch.log" --timeout 120 -- \
   "$GODOT_BIN" --headless --path . --quit-after 120 -- --test-mode --test-slot=ci-launch
