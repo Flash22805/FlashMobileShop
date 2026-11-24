@@ -29,6 +29,12 @@ const CUSTOMER_RETURN_DELAY_SECONDS: float = 60.0
 var test_mode: bool = false
 var test_slot: String = "qa-run"
 var test_load_existing_profile: bool = false
+var queue_fixture_mode: bool = false
+var queue_fixture_enabled: bool = false
+var queue_fixture_snapshot: Dictionary = {}
+var queue_fixture_writer: Callable = Callable()
+var queue_fixture_reader: Callable = Callable()
+var queue_selection_rebuild_pending: bool = false
 var capture_mode: String = ""
 const CUSTOMER_NAMES: Array[String] = ["Алексей", "Нина", "Марк", "Майя"]
 
@@ -37,14 +43,25 @@ func configure_test_mode(slot: String = "qa-run", load_existing_profile: bool = 
  test_slot = slot
  test_load_existing_profile = load_existing_profile
 
+func configure_queue_test_mode(snapshot: Dictionary, writer: Callable, reader: Callable = Callable(), slot: String = "") -> void:
+ if slot.is_empty():
+  slot = "queue-%d-%d" % [OS.get_process_id() % 100000, Time.get_ticks_usec() % 10000000]
+ test_mode = true
+ test_slot = slot
+ test_load_existing_profile = false
+ queue_fixture_mode = true
+ queue_fixture_snapshot = snapshot.duplicate(true)
+ queue_fixture_writer = writer
+ queue_fixture_reader = reader
+
 func _ready() -> void:
  _lighting()
  hud = ShopHUD.new()
  add_child(hud)
  session = RepairController.new()
  add_child(session)
- session.state_changed.connect(_on_session_changed)
  session.feedback.connect(hud.show_status)
+ session.supplier_changed.connect(_on_supplier_changed)
  session.order_issued.connect(_on_order_issued)
  hud.bench_requested.connect(_bench_action)
  hud.back_requested.connect(_on_back)
@@ -58,6 +75,7 @@ func _ready() -> void:
  hud.new_game_requested.connect(_new_game)
  hud.cancel_order_requested.connect(_cancel_order)
  hud.phone_selection_requested.connect(_select_current_phone)
+ hud.journal_opened.connect(_on_journal_opened)
  hud.motion_changed.connect(_set_reduced_motion)
  hud.language_changed.connect(_set_language)
  var args: PackedStringArray = OS.get_cmdline_user_args()
@@ -66,11 +84,18 @@ func _ready() -> void:
   if arg.begins_with("--test-slot="): test_slot = arg.trim_prefix("--test-slot=")
  if "--capture-repair" in args: capture_mode = "repair"
  elif "--capture" in args: capture_mode = "foundation"
- var isolated_mode: bool = (test_mode and not test_load_existing_profile) or not capture_mode.is_empty()
+ var isolated_mode: bool = queue_fixture_mode or (test_mode and not test_load_existing_profile) or not capture_mode.is_empty()
  var slot: String = test_slot if test_mode else ("capture-repair" if capture_mode == "repair" else "capture-shop" if capture_mode == "foundation" else "profile")
  session.start(slot, isolated_mode)
+ if queue_fixture_mode:
+  queue_fixture_enabled = session.enable_queue_fixture(queue_fixture_snapshot, queue_fixture_writer, queue_fixture_reader)
+  if not queue_fixture_enabled:
+   push_error("Queue selection fixture could not be seeded through its isolated checkpoint")
+ session.state_changed.connect(_on_session_changed)
+ if session.is_queue_adapter():
+  session.order_selection_will_change.connect(_on_order_selection_will_change)
  ShopLocale.language = str(session.domain.settings.get("language", "ru"))
- hud.set_session(session.domain.snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
+ hud.set_session(_presentation_snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
  environment = ShopEnvironment.new()
  add_child(environment)
  if not environment.build(): return
@@ -236,7 +261,7 @@ func enter_repair_workspace() -> void:
  gestures.set_interaction_handler(Callable(workspace, "handle_pointer_event"))
  hud.phone_mode = false
  hud.repair_mode = true
- hud.set_session(session.domain.snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
+ hud.set_session(_presentation_snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
  hud.show_status("repair_select_tool")
 
 func enter_inspection() -> void:
@@ -325,6 +350,14 @@ func _issue_order() -> void:
  session.issue_order()
 
 func _select_current_phone(order_id: String) -> void:
+ if session.is_queue_adapter():
+  if not session.select_order(order_id):
+   queue_selection_rebuild_pending = false
+   hud.show_status("queue_selection_failed")
+   return
+  if not workspace.active:
+   _bench_action()
+  return
  var order: Dictionary = session.domain.order
  if str(order.get("id", "")) != order_id or str(order.get("phase", "")) in ["offered", "declined", "complete", "cancelled"]:
   hud.show_status("journal_read_only")
@@ -372,7 +405,25 @@ func _load_manual() -> void:
 
 func _set_language(language: String) -> void:
  session.update_setting("language", language)
- hud.set_session(session.domain.snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
+ hud.set_session(_presentation_snapshot(), int(session.domain.inventory[RepairDomain.BATTERY_ID]), session.domain.profit())
+
+func _presentation_snapshot() -> Dictionary:
+ return session.presentation_snapshot()
+
+func _on_journal_opened() -> void:
+ if workspace != null and workspace.active:
+  workspace.abort_in_flight()
+
+func _on_order_selection_will_change() -> void:
+ # RepairWorkspace owns the pre-rebind abort. This marker lets the subsequent
+ # state_changed rebuild skip a second abort of the same gesture.
+ queue_selection_rebuild_pending = true
+
+func _on_supplier_changed() -> void:
+ if session == null or hud == null:
+  return
+ hud.last_save_ok = session.last_save_ok
+ hud.refresh()
 
 func _set_reduced_motion(value: bool) -> void:
  if camera != null: camera.reduced_motion = value
@@ -381,7 +432,9 @@ func _set_reduced_motion(value: bool) -> void:
  if session != null: session.update_setting("reduced_motion", value)
 
 func _on_session_changed() -> void:
- if workspace != null and workspace.active: workspace.abort_in_flight()
+ var selection_was_aborted: bool = queue_selection_rebuild_pending
+ queue_selection_rebuild_pending = false
+ if workspace != null and workspace.active and not selection_was_aborted: workspace.abort_in_flight()
  if session == null or hud == null: return
  ShopLocale.language = str(session.domain.settings.get("language", ShopLocale.language))
  var reduced: bool = bool(session.domain.settings.get("reduced_motion", false))
@@ -390,7 +443,7 @@ func _on_session_changed() -> void:
  if customer != null: customer.reduced_motion = reduced
  hud.motion_button.set_pressed_no_signal(reduced)
  hud.last_save_ok = session.last_save_ok
- hud.set_session(session.domain.snapshot(), int(session.domain.inventory.get(RepairDomain.BATTERY_ID, 0)), session.domain.profit())
+ hud.set_session(_presentation_snapshot(), int(session.domain.inventory.get(RepairDomain.BATTERY_ID, 0)), session.domain.profit())
  if workspace != null and workspace.active: workspace.rebuild_from_state()
 
 func _customer_arrived() -> void:
