@@ -4,9 +4,11 @@ Last updated: 2026-11-24 (Europe/Moscow)
 
 ## Current status
 
-**Active milestone: tightening endpoint hotfix.** Implemented and lead-reviewed: completed direct and assisted screw turns now both animate the real screw home, without requiring release over a tiny seating point. Tool/order/turn validation and legitimate part/meter drop feedback remain intact. Independent QA passed; a new hosted iOS build remains required. The previous `765bb28` IPA has the direct-tightening defect.
+**Latest stable release: tightening hotfix, `2675bbb60cfe239d4d7644028e043e2cc6db032c`.** Reviewed, pushed, passed Linux/macOS checks and actual arm64 Xcode/IPA build. The downloaded IPA was independently hashed/verified and delivered to the user. Completed direct and assisted turns both animate the real screw home; no tiny home-release target is required. Tool/order/turn validation and legitimate part/meter feedback remain intact. The previous `765bb28` IPA has the direct-tightening defect.
 
-**Latest reviewed release: repair guidance and usable gestures, `765bb28e0939ef7db2a85a659aaa58ceda56de46`.** Implementation, lead diff/render review, independent QA, Linux/macOS validation and the actual Xcode arm64 build all passed. The new IPA was downloaded, hashed and independently verified locally. The meter visibly follows the finger above the phone; readable step/tool/drop guidance and a large gesture-driven screw wheel replace the unclear interaction. Original models, repair domain, accounting and saves are unchanged. Physical iPhone 13 retesting remains the next gate; the older `7d445ce` IPA predates this UX improvement.
+**Active work: Stage 3 inventory/delivery.** The user explicitly requested immediate continuation after receiving the hotfix IPA; physical-device feedback can arrive in parallel and does not block this stage. Versioned save/inventory design and an original detailed 3D parcel are delegated. No Stage 3 gameplay is claimed complete yet. Updated priorities/status evidence are in [ROADMAP.md](docs/ROADMAP.md).
+
+**Previous release: repair guidance and usable gestures, `765bb28e0939ef7db2a85a659aaa58ceda56de46`.** Successful build evidence below is retained as history. This release introduced readable hints, visible meter dragging and the screw wheel, but predates the direct-tightening endpoint hotfix.
 
 ## Tightening endpoint regression
 
@@ -76,7 +78,15 @@ Engine: Godot **4.5.2.stable.official.6ce3de25a**, Windows desktop. Final implem
 
 These are desktop/headless checks and desktop Mobile-renderer captures. No physical iPhone playtest, sustained iPhone 13 FPS, signed build, or complete-game claim is made.
 
-## Latest verified repair UX IPA
+## Latest verified tightening hotfix IPA
+
+Source `2675bbb60cfe239d4d7644028e043e2cc6db032c`, reviewed and pushed to `origin/main`. [Linux 45306763956](https://github.com/Flash22805/FlashMobileShop/actions/runs/45306763956), [macOS/iOS 45306763675](https://github.com/Flash22805/FlashMobileShop/actions/runs/45306763675) and [preparation 45306763540](https://github.com/Flash22805/FlashMobileShop/actions/runs/45306763540) succeeded. Linux/macOS each passed foundation **279**, backend **1,118**, pointer **2,731**, UX **1,347**, GUI **394**, customer routes **31** and six Python helpers. Xcode Release arm64 compilation and IPA verification succeeded.
+
+- [Unsigned IPA artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45306763675/artifacts/14881776458): ZIP **27,873,253 bytes**, SHA-256 `222e6647dcb14df3218a57ac8fbae9b1cf940d0098a437e54748609433c7993f`, expires `2026-12-01T01:43:44Z` (04:43:44 Moscow).
+- [Xcode artifact](https://github.com/Flash22805/FlashMobileShop/actions/runs/45306763675/artifacts/14881831090): ZIP **113,467,783 bytes**, SHA-256 `888f215cf13e95acb94af20f16a166b5c5cc58f80e58ffb4f6c48002e5927add`.
+- Local retained IPA: `build/tighten-fix-release/FlashMobileShop-unsigned.ipa`, **27,985,542 bytes**, SHA-256 `119f4334fb3179404562645ee1a326876e2d77e28b4029a38a4183176e20bc3a`. Downloaded ZIP digest matched GitHub; `py -3.12 tools/ci/check_ipa.py build/tighten-fix-release/FlashMobileShop-unsigned.ipa` independently passed. External signing is required; physical-device/FPS certification remains outstanding.
+
+## Previous repair UX IPA
 
 Reviewed source `765bb28e0939ef7db2a85a659aaa58ceda56de46` was committed and pushed to `origin/main`. [Linux 45302711884](https://github.com/Flash22805/FlashMobileShop/actions/runs/45302711884), [macOS/iOS 45302711996](https://github.com/Flash22805/FlashMobileShop/actions/runs/45302711996) and [preparation 45302711986](https://github.com/Flash22805/FlashMobileShop/actions/runs/45302711986) all succeeded. Both OS validation jobs passed foundation **279**, backend **1,118**, pointer **2,731**, repair UX **1,310**, GUI **394** (63 emulated presses), customer routes **31** and six Python helpers, without failed checks. The iOS job then exported Xcode, compiled Release iPhoneOS arm64 (`BUILD SUCCEEDED`) and verified the unsigned IPA.
 
@@ -128,13 +138,15 @@ The five original tools passed Blender source reopen, GLB round-trip, geometry/n
 
 - `765bb28e0939ef7db2a85a659aaa58ceda56de46` — reviewed/pushed in-game repair guidance, visible meter dragging, gesture wheel and actual-touch regressions; full Linux/macOS validation, Xcode/unsigned IPA build and independent local artifact verification succeeded as linked above.
 
+- `2675bbb60cfe239d4d7644028e043e2cc6db032c` — reviewed/pushed tightening endpoint hotfix; Linux/macOS validation and actual unsigned IPA succeeded; downloaded artifact independently verified and delivered, as recorded above.
+
 ## Exact next task
 
-Install the NEW `765bb28` repair UX IPA on iPhone 13 with the existing signing method, preserving the current profile. Test readable RU hints, visible meter drag and edge drop, PH000 selection, large wheel from center and different starting points, eight independent removals/tightenings, buy prompt, incompatible-battery message and pause/load recovery. Record physical-device feedback before feature expansion; do not send the previous `7d445ce` IPA as this UX update.
+Continue Stage 3 immediately, as explicitly requested after delivery of the verified `2675bbb` IPA. Review the bounded v1-to-v2 save-foundation implementation and its migration/recovery tests, then implement supplier accounting/delivery and integrate the authored physical parcel. The implementation contract is in ignored `.tools/stage3-inventory-contract.md`; the current task deliberately excludes supplier gameplay until save compatibility is verified. Preserve existing repair/native-input tests and reviewed models. Review the parcel render, pivots, budgets and Godot import before admitting it.
 
-After device usability feedback, start one bounded Stage 3 inventory/delivery task: inspect inventory/ledger contracts, design versioned save migration, then implement real spare-parts delivery/receipt with an authored detailed 3D package, stock reservation and accounting. Delegate implementation, preserve the passed repair/models, validate save compatibility, stock/cash invariants and physical receipt, review, commit/push and update this file. Do not change the repair state machine unless the new contract requires it.
+Use [ROADMAP.md](docs/ROADMAP.md) for the audited feature order: inventory/receipt, startup menu, sparse arrivals/queue/pedestrians, display/flex and other repairs, staff, current-shop upgrades/economy. Autosave already exists. Additional buyable locations come only after the core stages. Stage 3 design, migration implementation and asset production have started; no new supplier gameplay is claimed complete.
 
-Further fault types, sales, day/progression systems, audio and device profiling remain future work. Stage 3 implementation has not started. The corrected unsigned IPA is built and verified; external signing and physical iPhone retest remain outstanding.
+Physical iPhone 13 feedback on the `2675bbb` IPA remains pending and can arrive in parallel; it does not block the explicitly authorized next stage. External signing is required. Check direct and wheel tightening, hints, visible meter movement, buy/repair/reassembly, pause and load on-device.
 
 ## Tooling and references
 
