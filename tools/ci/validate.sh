@@ -15,6 +15,8 @@ python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/backend.log" --timeout 120 -- 
   "$GODOT_BIN" --headless --path . --script res://tests/run_backend.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/save-migration.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_save_migration.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-save.log" --timeout 180 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_queue_save.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-snapshot.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_queue_snapshot.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-adversarial.log" --timeout 180 -- \
