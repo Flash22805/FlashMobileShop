@@ -14,6 +14,7 @@ signal save_requested
 signal load_requested
 signal new_game_requested
 signal cancel_order_requested
+signal phone_selection_requested(order_id: String)
 signal motion_changed(enabled: bool)
 signal language_changed(language: String)
 
@@ -58,8 +59,14 @@ var confirm_button: Button
 var cancel_confirmation_button: Button
 var current_state: Dictionary = {}
 var selected_tool: String = ""
+var selected_order_id: String = ""
+var latest_completed_order: Dictionary = {}
 var last_save_ok: bool = true
 var save_badge: Label
+var completion_card: PanelContainer
+var completion_label: Label
+var journal_button: Button
+var order_journal: OrderJournal
 
 func _ready() -> void:
  process_mode = Node.PROCESS_MODE_ALWAYS
@@ -131,8 +138,28 @@ func _ready() -> void:
  save_badge = Label.new()
  save_badge.add_theme_font_size_override("font_size", 16)
  info_layout.add_child(save_badge)
+ journal_button = _button("", _open_order_journal)
+ journal_button.custom_minimum_size.y = 52
+ journal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ info_layout.add_child(journal_button)
  info.add_child(info_layout)
  layout.add_child(info)
+ completion_card = PanelContainer.new()
+ var completion_style := StyleBoxFlat.new()
+ completion_style.bg_color = Color(0.025, 0.15, 0.12, 0.94)
+ completion_style.border_color = Color(0.35, 0.78, 0.58, 0.48)
+ completion_style.set_border_width_all(1)
+ completion_style.set_corner_radius_all(18)
+ completion_style.content_margin_left = 16
+ completion_style.content_margin_right = 16
+ completion_style.content_margin_top = 10
+ completion_style.content_margin_bottom = 10
+ completion_card.add_theme_stylebox_override("panel", completion_style)
+ completion_label = Label.new()
+ completion_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ completion_label.add_theme_font_size_override("font_size", 17)
+ completion_card.add_child(completion_label)
+ layout.add_child(completion_card)
  var spacer := Control.new()
  spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
  spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -270,6 +297,11 @@ func _build_modal() -> void:
  confirmation_list.add_child(cancel_confirmation_button)
  confirmation_layer.hide()
  modal.hide()
+ order_journal = OrderJournal.new()
+ order_journal.name = "OrderJournal"
+ order_journal.phone_selected.connect(_select_journal_phone)
+ order_journal.closed.connect(_close_order_journal)
+ root.add_child(order_journal)
 
 func _ask_new_game() -> void:
  confirmation_layer.show()
@@ -307,6 +339,8 @@ func _safe_area() -> void:
   margins.add_theme_constant_override("margin_bottom", bottom)
  if confirm_new_game != null:
   confirm_new_game.custom_minimum_size.x = minf(420.0, maxf(0.0, safe_content_rect.size.x))
+ if order_journal != null:
+  order_journal.set_safe_content_rect(safe_content_rect)
 
 static func logical_safe_rect(area: Rect2i, screen_origin: Vector2i, window_position: Vector2i, viewport_to_window: Transform2D, viewport_rect: Rect2) -> Rect2:
  if area.size.x <= 0 or area.size.y <= 0 or absf(viewport_to_window.determinant()) < 0.0001:
@@ -335,6 +369,7 @@ func _toggle_language() -> void:
  refresh()
 
 func _toggle_pause() -> void:
+ if order_journal != null and order_journal.visible: _close_order_journal()
  get_tree().paused = not get_tree().paused
  modal.visible = get_tree().paused
  modal_blocker.visible = get_tree().paused
@@ -343,12 +378,21 @@ func _toggle_pause() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
  if event.is_action_pressed("ui_cancel"):
-  if confirmation_layer.visible: _dismiss_new_game_confirmation()
+  if order_journal != null and order_journal.visible: _close_order_journal()
+  elif confirmation_layer.visible: _dismiss_new_game_confirmation()
   else: _toggle_pause()
   get_viewport().set_input_as_handled()
 
 func set_session(snapshot: Dictionary, stock: int, profit_value: int) -> void:
  current_state = snapshot.duplicate(true)
+ latest_completed_order = _latest_completed(current_state)
+ var order: Dictionary = current_state.get("order", {})
+ var phase: String = str(order.get("phase", ""))
+ if str(order.get("id", "")).is_empty() and current_state.get("history", []).is_empty():
+  selected_order_id = ""
+ elif not str(order.get("id", "")).is_empty() and phase not in ["offered", "declined"]:
+  selected_order_id = str(order.get("id", ""))
+ if order_journal != null: order_journal.set_state(current_state)
  if balance_label != null:
   balance_label.text = "%s ₽" % _format_money(int(snapshot.get("cash", 150000))) if ShopLocale.language == "ru" else "₽%s" % _format_money(int(snapshot.get("cash", 150000)))
  if time_label != null:
@@ -368,7 +412,7 @@ func refresh() -> void:
  var phase: String = str(order.get("phase", ""))
  save_badge.text = ("Сохранено" if last_save_ok else "Ошибка сохранения") if ShopLocale.language == "ru" else ("Saved" if last_save_ok else "Save failed")
  save_badge.modulate = Color("86e6b4") if last_save_ok else Color("ff857f")
- title.text = ShopLocale.text("repair_workspace" if repair_mode else ("phone" if phone_mode else "shop"))
+ title.text = (ShopLocale.text("repair_header") % [_model_name(order), _order_number(selected_order_id)]) if repair_mode else ShopLocale.text("phone" if phone_mode else "shop")
  status.text = ShopLocale.text(status_key)
  status.visible = not (repair_mode and status_key in ["repair_select_tool", "repair_step_updated"])
  hint.add_theme_font_size_override("font_size", 26 if repair_mode else 17)
@@ -379,6 +423,12 @@ func refresh() -> void:
   hint.text = RepairGuidance.help_for(order, selected_tool, int(current_state.get("inventory", {}).get(RepairDomain.BATTERY_ID, 0)))
  else:
   hint.text = ShopLocale.text("phone_hint" if phone_mode else "hint")
+ journal_button.text = ShopLocale.text("journal_button")
+ journal_button.visible = not phone_mode and not repair_mode
+ var active_order: bool = not order.is_empty() and phase not in ["offered", "complete", "cancelled", "declined"]
+ completion_card.visible = not phone_mode and not repair_mode and not active_order and not latest_completed_order.is_empty()
+ if not latest_completed_order.is_empty():
+  completion_label.text = ShopLocale.text("payment_record") % [_order_number(str(latest_completed_order.get("id", ""))), _model_name(latest_completed_order), _localized_customer_name(str(latest_completed_order.get("customer", ""))), _format_money(int(latest_completed_order.get("quote", 0)))]
  action.text = ShopLocale.text("enter_repair" if action.has_meta("near_bench") and _has_active_order() else ("inspect" if action.has_meta("near_bench") else "bench"))
  action.visible = not phone_mode and not repair_mode
  back.visible = phone_mode or repair_mode
@@ -425,6 +475,56 @@ func _format_money(value: int) -> String:
   if index > 0 and (digits.length() - index) % 3 == 0: result += " "
   result += digits.substr(index, 1)
  return result
+
+func _latest_completed(snapshot: Dictionary) -> Dictionary:
+ var candidates: Array = snapshot.get("history", []).duplicate(true)
+ var current: Dictionary = snapshot.get("order", {})
+ if not current.is_empty(): candidates.append(current)
+ var latest: Dictionary = {}
+ for record in candidates:
+  if typeof(record) != TYPE_DICTIONARY or str(record.get("phase", "")) != "complete" or not bool(record.get("paid", false)):
+   continue
+  if latest.is_empty() or _order_sequence(str(record.get("id", ""))) > _order_sequence(str(latest.get("id", ""))):
+   latest = record
+ return latest.duplicate(true)
+
+func _order_number(order_id: String) -> String:
+ return ("№%04d" if ShopLocale.language == "ru" else "#%04d") % _order_sequence(order_id)
+
+func _order_sequence(order_id: String) -> int:
+ var separator: int = order_id.rfind("-")
+ if separator < 0 or separator + 1 >= order_id.length(): return 0
+ var suffix: String = order_id.substr(separator + 1)
+ return int(suffix) if suffix.is_valid_int() else 0
+
+func _model_name(record: Dictionary) -> String:
+ if str(record.get("family", "")) == RepairDomain.FAMILY_ID: return ShopLocale.text("model_astra_one")
+ return ShopLocale.text("unknown_model")
+
+func _localized_customer_name(value: String) -> String:
+ if ShopLocale.language == "en":
+  return str({"Алексей":"Alex", "Нина":"Nina", "Марк":"Mark", "Майя":"Maya"}.get(value, value))
+ return value
+
+func _open_order_journal() -> void:
+ if phone_mode or repair_mode or get_tree().paused: return
+ order_journal.set_state(current_state)
+ order_journal.show()
+ modal_blocker.show()
+
+func _close_order_journal() -> void:
+ if order_journal != null: order_journal.hide()
+ if modal_blocker != null: modal_blocker.visible = get_tree().paused
+
+func _select_journal_phone(order_id: String) -> void:
+ _close_order_journal()
+ var order: Dictionary = current_state.get("order", {})
+ if str(order.get("id", "")) != order_id or str(order.get("phase", "")) in ["offered", "declined", "complete", "cancelled"]:
+  show_status("journal_read_only")
+  return
+ selected_order_id = order_id
+ phone_selection_requested.emit(order_id)
+ refresh()
 
 func show_status(key: String) -> void:
  status_key = key

@@ -53,7 +53,7 @@ func layout(label: String) -> void:
  check(hud.root.size.is_equal_approx(root.get_visible_rect().size), label + " full HUD viewport")
  for node in hud.root.find_children("*", "Button", true, false):
   if node.is_visible_in_tree():
-   check(bounds.encloses(node.get_global_rect()), label + " button within safe rect: " + node.text)
+   check(bounds.encloses(node.get_global_rect()), label + " button within safe rect: " + str(node.get_path()) + " rect=" + str(node.get_global_rect()) + " safe=" + str(bounds))
  if hud.modal.visible: check(bounds.encloses(hud.modal.get_global_rect()), label + " modal safe")
  if hud.confirmation_layer.visible: check(bounds.encloses(hud.confirm_new_game.get_global_rect()), label + " confirmation safe")
 
@@ -154,6 +154,16 @@ func run() -> void:
  check(screen_rect.position.is_zero_approx() and screen_rect.size.is_equal_approx(Vector2(390, 844)), "390x844 full screen without letterbox")
  check(root.get_visible_rect().size.y > 1500, "tall aspect expands logical height")
  layout("iPhone13 RU")
+ var empty_journal_snapshot: Dictionary = game.session.domain.snapshot()
+ var empty_journal_route: PackedVector3Array = game.player.route_points.duplicate()
+ await press(game.hud.journal_button)
+ check(game.hud.order_journal.visible and game.hud.order_journal.records.is_empty(), "native touch opens an empty phones journal")
+ layout("iPhone13 empty journal")
+ var journal_taps_before: int = taps
+ await tap_at(Vector2(2, 2))
+ check(game.hud.order_journal.visible and taps == journal_taps_before and game.player.route_points == empty_journal_route and game.session.domain.snapshot() == empty_journal_snapshot, "journal safe gutter does not click through to world or mutate state")
+ await press(game.hud.order_journal.close_button)
+ check(not game.hud.order_journal.visible and game.session.domain.snapshot() == empty_journal_snapshot, "native touch closes the journal without changing the empty profile")
  await press(game.hud.language_button)
  check(languages == ["en"] and ShopLocale.language == "en", "language changes exactly once")
  check(probe.emulated_presses > 0, "parse_input_event generated emulated mouse observably")
@@ -211,6 +221,7 @@ func run() -> void:
  await settle()
  await press(game.hud.accept_button)
  check(counts.offer_accepted == 1 and game.session.domain.order.phase == "diagnose", "accept applied once")
+ var accepted_order: Dictionary = game.session.domain.order.duplicate(true)
  game.player.position = game.bench_destination
  game.hud.action.set_meta("near_bench", true)
  game.hud.refresh()
@@ -219,6 +230,7 @@ func run() -> void:
  await press(game.hud.action)
  check(counts.bench_requested == 1 and game.workspace.active, "bench touch enters repair")
  layout("repair")
+ check(game.hud.title.text.contains(OrderJournal.model_name(accepted_order)) and game.hud.title.text.contains(OrderJournal.order_number(str(accepted_order.get("id", "")))), "repair header identifies the active real order and model")
  await press(game.hud.purchase_button)
  check(counts.battery_purchase_requested == 1 and game.session.domain.cash == 148500 and game.session.domain.inventory[RepairDomain.BATTERY_ID] == 1, "purchase stock and cash once")
  await repair_aspect_checks()

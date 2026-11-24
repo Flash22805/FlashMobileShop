@@ -21,6 +21,31 @@ func wait_talk() -> bool:
   await physics_frame
   if game.customer.talk: return true
  return false
+func wait_offscreen() -> bool:
+ for i in range(1800):
+  await physics_frame
+  if game.customer_waiting_offscreen: return true
+ return false
+func cooldown_then_return(label: String, terminal_order_id: String) -> void:
+ var next_before: int = game.session.domain.next_order_id
+ var cooldown_before: float = float(game.customer_cooldown_seconds)
+ game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+ game._advance_customer_schedule(60.0)
+ check(not game.application_focused and is_equal_approx(float(game.customer_cooldown_seconds), cooldown_before), label + " focus loss freezes the 60-second return delay")
+ paused = true
+ game.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+ game._advance_customer_schedule(60.0)
+ check(game.application_focused and is_equal_approx(float(game.customer_cooldown_seconds), cooldown_before), label + " SceneTree pause freezes the return delay")
+ paused = false
+ var before_deadline: float = maxf(0.0, float(game.CUSTOMER_RETURN_DELAY_SECONDS) - float(game.customer_cooldown_seconds) - 0.01)
+ game._advance_customer_schedule(before_deadline)
+ check(game.customer_waiting_offscreen and not game.customer_reentering and game.session.domain.order.get("id") == terminal_order_id and game.session.domain.next_order_id == next_before, label + " remains waiting without a repeat offer before 60 focused seconds")
+ game._advance_customer_schedule(0.02)
+ check(not game.customer_waiting_offscreen and game.customer_reentering and game.session.domain.order.get("id") == terminal_order_id, label + " starts a physical return only after the delay")
+ check(await wait_talk(), label + " customer physically walks back to the counter")
+ var returned_order: Dictionary = game.session.domain.order
+ var handoff_state: String = "phase=%s id=%s terminal=%s next=%d expected_next=%d talk=%s reentering=%s waiting=%s" % [str(returned_order.get("phase", "")), str(returned_order.get("id", "")), terminal_order_id, game.session.domain.next_order_id, next_before + 1, str(game.customer.talk), str(game.customer_reentering), str(game.customer_waiting_offscreen)]
+ check(returned_order.get("phase") == "offered" and returned_order.get("id") != terminal_order_id and game.session.domain.next_order_id == next_before + 1, label + " offers one new order after counter arrival: " + handoff_state)
 func paid_fixture() -> RepairDomain:
  # Domain calls construct a validated disk fixture, not pointer-flow evidence.
  var d := RepairDomain.new()
@@ -63,7 +88,11 @@ func load_flow_checks(slot: String) -> void:
   if not game.customer_going_out:
    reached_exit = game.customer.position.distance_to(entrance) < 0.18
    break
- check(reached_exit and await wait_talk(), "paid load physically exits and returns to counter")
+ check(reached_exit, "paid load customer physically exits to the entrance")
+ check(await wait_offscreen(), "paid load begins cooldown only after physical exit")
+ var terminal_id: String = str(game.session.domain.order.get("id", ""))
+ check(game.session.domain.order.get("phase") == "complete" and game.session.domain.next_order_id == 2, "paid load leaves terminal order intact without an immediate repeat")
+ await cooldown_then_return("loaded paid order", terminal_id)
  var revenue_count: int = 0
  for entry in game.session.domain.ledger:
   if entry.get("kind") == "revenue": revenue_count += 1
@@ -112,6 +141,15 @@ func run() -> void:
  check(game.ready_for_play, "scene ready")
  var actual_slot: String = game.session.save_slot
  check(actual_slot.begins_with("isolated_") and actual_slot != "profile", "unique actual isolated save slot")
+ check(not game.customer_waiting_offscreen and not game.customer_going_out and game.customer_cooldown_seconds == 0.0 and game.customer.visual.visible, "fresh empty game keeps its initial customer available without cooldown")
+ var empty_snapshot: Dictionary = game.session.domain.snapshot()
+ var fresh_flow: Array = [game.customer_going_out, game.customer_reentering, game.customer_waiting_offscreen, game.customer.talk]
+ game.session.save_slot = "isolated_missing_" + str(Time.get_ticks_usec())
+ game.hud.load_requested.emit()
+ check(game.session.domain.snapshot() == empty_snapshot and not game.session.write_blocked and [game.customer_going_out, game.customer_reentering, game.customer_waiting_offscreen, game.customer.talk] == fresh_flow, "missing manual load preserves fresh empty state and customer availability")
+ game.session.save_slot = actual_slot
+ game.hud.new_game_requested.emit()
+ check(game.session.domain.order.is_empty() and not game.session.write_blocked and not game.customer_waiting_offscreen and game.customer_cooldown_seconds == 0.0 and game.customer.visual.visible, "explicit new game preserves initial customer availability")
  game.player.set_physics_process(false)
  game.player.route_points.clear()
  # Keep the production actor speed and waypoint tolerance.
@@ -152,7 +190,10 @@ func run() -> void:
    observed_exit = game.customer.position.distance_to(entrance_goal) < 0.18
    break
  check(observed_exit, "actual actor reaches entrance after player clears")
- check(await wait_talk(), "actor physically returns to counter")
+ check(await wait_offscreen(), "terminal customer starts cooldown only after physical exit")
+ var declined_id: String = str(game.session.domain.order.get("id", ""))
+ check(game.session.domain.order.get("phase") == "declined" and game.session.domain.next_order_id == next_id, "declined terminal state waits without creating a repeat offer")
+ await cooldown_then_return("declined customer", declined_id)
  check(game.customer.position.distance_to(game.customer_destination) < 0.16 and game.session.domain.order.get("phase") == "offered" and game.session.domain.order.get("id") != first_id, "return arrival creates next unique offer")
  next_id = game.session.domain.next_order_id
  await frames(60)

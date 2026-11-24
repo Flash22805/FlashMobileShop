@@ -25,7 +25,20 @@ static func title_for(order: Dictionary) -> String:
  var phase: String = str(order.get("phase", ""))
  var step: int = PHASES.find(phase) + 1
  if phase == "rework": step = 2
- return ShopLocale.text("guide_step") % [maxi(1, step), 11] + " · " + ShopLocale.text("guide_title_" + phase)
+ var title: String = ShopLocale.text("guide_step") % [maxi(1, step), 11] + " · " + ShopLocale.text("guide_title_" + phase)
+ if phase == "quality":
+  var quality_title: String = "qc_pending"
+  if not bool(order.get("qc_passed", false)):
+   if int(order.get("damage", 0)) > 0: quality_title = "qc_pending_flex"
+   elif bool(order.get("reworking", false)): quality_title = "qc_retest_pending"
+  title = ShopLocale.text(quality_title) + "\n" + title
+ elif phase == "issue": title = ShopLocale.text("qc_passed_issue_pending") + "\n" + title
+ elif phase == "rework" and not bool(order.get("qc_passed", false)): title = ShopLocale.text("qc_failed_rework") % _order_number(str(order.get("id", "")))
+ elif not bool(order.get("qc_passed", false)) and bool(order.get("reworking", false)):
+  title = ShopLocale.text("connector_rework_step") % ShopLocale.text("guide_title_" + phase)
+ elif not bool(order.get("qc_passed", false)) and int(order.get("damage", 0)) > 0:
+  title = ShopLocale.text("connector_damage_step") % ShopLocale.text("guide_title_" + phase)
+ return title
 
 static func help_for(order: Dictionary, selected: String, stock: int = 1) -> String:
  var phase: String = str(order.get("phase", ""))
@@ -40,6 +53,11 @@ static func help_for(order: Dictionary, selected: String, stock: int = 1) -> Str
    if mask & (1 << index): count += 1
   result += "\n" + ShopLocale.text("guide_screws_removed" if phase == "remove_screws" else "guide_screws_tightened") % count
  return result
+
+static func _order_number(order_id: String) -> String:
+ var separator: int = order_id.rfind("-")
+ var sequence: int = int(order_id.substr(separator + 1)) if separator >= 0 and separator + 1 < order_id.length() else 0
+ return ("№%04d" if ShopLocale.language == "ru" else "#%04d") % sequence
 
 func band() -> Rect2:
  var viewport: Vector2 = get_viewport_rect().size
