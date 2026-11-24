@@ -279,11 +279,13 @@ func _repair_controller_checks() -> void:
  data.settings["language"] = "en"
  check(RepairSave.save_slot(recovery_slot, data.snapshot()).ok, "Second save keeps the previous valid version as backup")
  var primary_path: String = _slot_path(recovery_slot)
- _write_raw(primary_path, "{ damaged")
+ var corrupt_primary: String = "{ damaged"
+ _write_raw(primary_path, corrupt_primary)
  var recovered: Dictionary = RepairSave.load_slot(recovery_slot)
  check(bool(recovered.get("ok", false)) and bool(recovered.get("recovered", false)), "Corrupt primary recovers from valid backup")
  check(int(recovered["data"]["cash"]) == 150000 and str(recovered["data"]["settings"]["language"]) == "ru", "Backup restores the last committed full snapshot")
  check(_has_evidence(recovery_slot), "Corrupt save bytes are preserved as evidence")
+ check(_evidence_has_bytes(recovery_slot, corrupt_primary.to_utf8_buffer()), "Corrupt supported primary bytes are preserved exactly")
  check(RepairSave.load_slot(recovery_slot).ok, "Recovered primary is valid on the next load")
  _cleanup_slot(recovery_slot)
 
@@ -299,10 +301,22 @@ func _repair_controller_checks() -> void:
  var old_version := RepairDomain.new()
  old_version.settings["language"] = "en"
  check(RepairSave.save_slot(unsupported_slot, old_version.snapshot()).ok, "Unsupported-version fixture has a valid backup")
- _write_raw(_slot_path(unsupported_slot), "{\"version\":99}")
- var unsupported: Dictionary = RepairSave.load_slot(unsupported_slot)
- check(bool(unsupported.get("ok", false)) and bool(unsupported.get("recovered", false)) and int(unsupported["data"]["cash"]) == 150000, "Unsupported version recovers from the compatible backup")
- check(_has_evidence(unsupported_slot), "Unsupported save is preserved before recovery")
+ var unsupported_primary: String = _slot_path(unsupported_slot)
+ var older_backup_path: String = unsupported_primary + ".bak"
+ var older_backup_bytes: PackedByteArray = FileAccess.get_file_as_bytes(older_backup_path)
+ var future_full: Dictionary = old_version.snapshot()
+ future_full["version"] = 99
+ var future_full_bytes: PackedByteArray = JSON.stringify(future_full).to_utf8_buffer()
+ _write_raw(unsupported_primary, future_full_bytes.get_string_from_utf8())
+ var unsupported_full: Dictionary = RepairSave.load_slot(unsupported_slot)
+ check(not bool(unsupported_full.get("ok", false)) and unsupported_full.get("error", "") == "unsupported_version", "Full future version refuses the compatible backup")
+ check(FileAccess.get_file_as_bytes(unsupported_primary) == future_full_bytes and FileAccess.get_file_as_bytes(older_backup_path) == older_backup_bytes, "Full future primary and older backup stay byte-identical")
+ var future_minimal: String = "{\"version\":99}"
+ var future_minimal_bytes: PackedByteArray = future_minimal.to_utf8_buffer()
+ _write_raw(unsupported_primary, future_minimal)
+ var unsupported_minimal: Dictionary = RepairSave.load_slot(unsupported_slot)
+ check(not bool(unsupported_minimal.get("ok", false)) and unsupported_minimal.get("error", "") == "unsupported_version", "Minimal future version refuses the compatible backup")
+ check(FileAccess.get_file_as_bytes(unsupported_primary) == future_minimal_bytes and FileAccess.get_file_as_bytes(older_backup_path) == older_backup_bytes, "Minimal future primary and older backup stay byte-identical")
  _cleanup_slot(unsupported_slot)
 
  var failed_save := RepairController.new()
@@ -366,7 +380,7 @@ func _repair_save_checks() -> void:
  malformed.erase("cash")
  check(RepairDomain.validate_snapshot(malformed) == "incomplete_save", "Validated save schema rejects a missing balance")
  var unsupported: Dictionary = domain.snapshot()
- unsupported["version"] = 2
+ unsupported["version"] = 3
  check(RepairDomain.validate_snapshot(unsupported) == "unsupported_version", "Validated save schema rejects unsupported version")
  check(RepairDomain.validate_snapshot(domain.snapshot()).is_empty(), "Current save schema accepts a complete domain snapshot")
 
@@ -374,7 +388,7 @@ func _qa_slot(suffix: String) -> String:
  return "qa_%s_%d_%d" % [suffix, OS.get_process_id(), Time.get_ticks_usec()]
 
 func _slot_path(slot: String) -> String:
- return ProjectSettings.globalize_path("user://saves".path_join(slot + ".json"))
+ return RepairSave._path(slot)
 
 func _write_raw(path: String, content: String) -> void:
  DirAccess.make_dir_recursive_absolute(path.get_base_dir())
@@ -387,13 +401,21 @@ func _write_raw(path: String, content: String) -> void:
  file.close()
 
 func _has_evidence(slot: String) -> bool:
- var directory: String = ProjectSettings.globalize_path("user://saves")
+ var directory: String = ProjectSettings.globalize_path(RepairSave.SAVE_DIR)
  for file_name in DirAccess.get_files_at(directory):
   if str(file_name).begins_with(slot + ".json.corrupt."): return true
  return false
 
+func _evidence_has_bytes(slot: String, expected: PackedByteArray) -> bool:
+ var directory: String = ProjectSettings.globalize_path(RepairSave.SAVE_DIR)
+ if not DirAccess.dir_exists_absolute(directory): return false
+ for file_name in DirAccess.get_files_at(directory):
+  var name: String = str(file_name)
+  if name.begins_with(slot + ".json.corrupt.") and FileAccess.get_file_as_bytes(directory.path_join(name)) == expected: return true
+ return false
+
 func _cleanup_slot(slot: String) -> void:
- var directory: String = ProjectSettings.globalize_path("user://saves")
+ var directory: String = ProjectSettings.globalize_path(RepairSave.SAVE_DIR)
  if not DirAccess.dir_exists_absolute(directory): return
  for file_name in DirAccess.get_files_at(directory):
   if str(file_name).begins_with(slot + ".json"):

@@ -1,7 +1,8 @@
 class_name RepairDomain
 extends RefCounted
 
-const SAVE_VERSION: int = 1
+const V1_SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 const STARTING_CASH: int = 150000
 const BATTERY_COST: int = 1500
 const REPAIR_QUOTE: int = 4200
@@ -16,6 +17,9 @@ var ledger: Array[Dictionary] = []
 var settings: Dictionary = {"language": "ru", "reduced_motion": false}
 var history: Array[Dictionary] = []
 var next_order_id: int = 1
+var supplies: Array[Dictionary] = []
+var next_supply_id: int = 1
+var reservation: Dictionary = {}
 
 func reset() -> void:
  cash = STARTING_CASH
@@ -25,6 +29,9 @@ func reset() -> void:
  history.clear()
  settings = {"language": "ru", "reduced_motion": false}
  next_order_id = 1
+ supplies.clear()
+ next_supply_id = 1
+ reservation.clear()
 
 func make_offer(customer_name: String) -> bool:
  if next_order_id >= 1000000: return false
@@ -55,18 +62,21 @@ func make_offer(customer_name: String) -> bool:
   "cancelled_from": ""
  }
  next_order_id += 1
+ _reconcile_reservation()
  return true
 
 func accept_offer() -> bool:
  if str(order.get("phase", "")) != "offered":
   return false
  order["phase"] = "diagnose"
+ _reconcile_reservation()
  return true
 
 func decline_offer() -> bool:
  if str(order.get("phase", "")) != "offered":
   return false
  order["phase"] = "declined"
+ _reconcile_reservation()
  return true
 
 func buy_battery() -> String:
@@ -77,6 +87,7 @@ func buy_battery() -> String:
  cash -= BATTERY_COST
  inventory[BATTERY_ID] = 1
  ledger.append({"kind": "cost", "item": BATTERY_ID, "amount": -BATTERY_COST, "balance": cash, "order_id": ""})
+ _reconcile_reservation()
  return ""
 
 func can_apply(action: String, payload: Dictionary = {}) -> String:
@@ -122,6 +133,7 @@ func can_apply(action: String, payload: Dictionary = {}) -> String:
    if str(payload.get("family", "")) != FAMILY_ID or part != "replacement_battery": return "wrong_family"
    if target != "phone": return "wrong_target"
    if int(inventory.get(BATTERY_ID, 0)) < 1: return "no_spare"
+   if not reserved_for(str(order.get("id", ""))): return "no_spare"
   "connect_flex":
    if phase != "connect_flex": return "wrong_order"
    if tool != "spudger": return "wrong_tool"
@@ -177,6 +189,7 @@ func apply_action(action: String, payload: Dictionary = {}) -> bool:
    order["battery_installed"] = true
    order["installed_family"] = FAMILY_ID
    order["phase"] = "connect_flex"
+   _reconcile_reservation()
   "connect_flex", "rework_flex":
    if order["reworking"]: order["damage"] = 0
    order["flex_connected"] = true
@@ -214,6 +227,7 @@ func cancel_order() -> bool:
   return false
  order["cancelled_from"] = order["phase"]
  order["phase"] = "cancelled"
+ _reconcile_reservation()
  return true
 
 func set_setting(key: String, value: Variant) -> bool:
@@ -240,12 +254,19 @@ func snapshot() -> Dictionary:
   "ledger": ledger.duplicate(true),
   "settings": settings.duplicate(true),
   "history": history.duplicate(true),
-  "next_order_id": next_order_id
+  "next_order_id": next_order_id,
+  "next_supply_id": next_supply_id,
+  "supplies": supplies.duplicate(true),
+  "reservation": reservation.duplicate(true)
  }
 
 func restore(data: Dictionary) -> bool:
  var normalized: Dictionary = normalize_snapshot(data)
- if not validate_snapshot(normalized).is_empty(): return false
+ var validation: String = validate_snapshot(normalized)
+ if not validation.is_empty(): return false
+ if int(normalized["version"]) == V1_SAVE_VERSION:
+  normalized = migrate_v1_to_v2(normalized)
+  if normalized.is_empty(): return false
  data = normalized
  cash = int(data["cash"])
  inventory = data["inventory"].duplicate(true)
@@ -256,7 +277,20 @@ func restore(data: Dictionary) -> bool:
  history.clear()
  for job in data["history"]: history.append(job.duplicate(true))
  next_order_id = int(data["next_order_id"])
+ supplies.clear()
+ for supply in data["supplies"]: supplies.append(supply.duplicate(true))
+ next_supply_id = int(data["next_supply_id"])
+ reservation = data["reservation"].duplicate(true)
  return true
+
+func available_stock() -> int:
+ return maxi(0, int(inventory.get(BATTERY_ID, 0)) - int(reservation.get("quantity", 0)))
+
+func reserved_for(order_id: String) -> bool:
+ return not reservation.is_empty() and str(reservation.get("order_id", "")) == order_id and str(reservation.get("item", "")) == BATTERY_ID and int(reservation.get("quantity", 0)) == 1
+
+func _reconcile_reservation() -> void:
+ reservation = _expected_reservation(order, inventory)
 
 static func _integer(value: Variant, low: int, high: int) -> bool:
  if typeof(value) == TYPE_INT: return value >= low and value <= high
@@ -267,7 +301,7 @@ static func _turn(value: Variant) -> bool:
  return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) >= PI * 1.5 and float(value) <= 1000.0
 
 # JSON numbers are floats. Normalize only schema numeric fields, never arbitrary values.
-static func normalize_snapshot(data: Dictionary) -> Dictionary:
+static func normalize_v1_snapshot(data: Dictionary) -> Dictionary:
  var result: Dictionary = data.duplicate(true)
  for key in ["version", "cash", "next_order_id"]:
   if _integer(result.get(key), 0, 100000000): result[key] = int(result[key])
@@ -287,10 +321,10 @@ static func normalize_snapshot(data: Dictionary) -> Dictionary:
    if _integer(job.get(key), 0, 100000000): job[key] = int(job[key])
  return result
 
-static func validate_snapshot(raw: Dictionary) -> String:
- var data: Dictionary = normalize_snapshot(raw)
+static func validate_v1_snapshot(raw: Dictionary) -> String:
+ var data: Dictionary = normalize_v1_snapshot(raw)
  if not data.has_all(["version", "cash", "inventory", "order", "ledger", "settings", "next_order_id", "history"]): return "incomplete_save"
- if typeof(data["version"]) != TYPE_INT or data["version"] != SAVE_VERSION: return "unsupported_version"
+ if typeof(data["version"]) != TYPE_INT or data["version"] != V1_SAVE_VERSION: return "unsupported_version"
  if typeof(data["cash"]) != TYPE_INT or not _integer(data["cash"], 0, 100000000): return "invalid_cash"
  if typeof(data["next_order_id"]) != TYPE_INT or not _integer(data["next_order_id"], 1, 1000000): return "invalid_order_counter"
  if typeof(data["inventory"]) != TYPE_DICTIONARY or data["inventory"].size() != 1 or not _integer(data["inventory"].get(BATTERY_ID), 0, 1): return "invalid_inventory"
@@ -346,6 +380,83 @@ static func validate_snapshot(raw: Dictionary) -> String:
   if consumed.has(job["id"]) != job["battery_installed"]: return "invalid_consumption"
   if revenues.has(job["id"]) != job["paid"]: return "invalid_revenue"
  return ""
+
+static func normalize_snapshot(raw: Dictionary) -> Dictionary:
+ var result: Dictionary = raw.duplicate(true)
+ if typeof(result.get("version")) == TYPE_FLOAT and _integer(result["version"], 0, 100000000):
+  result["version"] = int(result["version"])
+ if typeof(result.get("version")) != TYPE_INT or result["version"] != SAVE_VERSION:
+  return normalize_v1_snapshot(result)
+ result["version"] = V1_SAVE_VERSION
+ result = normalize_v1_snapshot(result)
+ result["version"] = SAVE_VERSION
+ if _integer(result.get("next_supply_id"), 1, 1000000): result["next_supply_id"] = int(result["next_supply_id"])
+ if typeof(result.get("reservation")) == TYPE_DICTIONARY and _integer(result["reservation"].get("quantity"), 1, 1):
+  result["reservation"]["quantity"] = int(result["reservation"]["quantity"])
+ return result
+
+static func validate_snapshot(raw: Dictionary) -> String:
+ if is_future_version(raw): return "unsupported_version"
+ var data: Dictionary = normalize_snapshot(raw)
+ if not data.has_all(["version", "cash", "inventory", "order", "ledger", "settings", "next_order_id", "history"]):
+  return validate_v1_snapshot(data)
+ if typeof(data.get("version")) != TYPE_INT: return "unsupported_version"
+ if int(data["version"]) == V1_SAVE_VERSION: return validate_v1_snapshot(data)
+ if int(data["version"]) == SAVE_VERSION: return validate_v2_snapshot(data)
+ return "unsupported_version"
+
+static func validate_v2_snapshot(raw: Dictionary) -> String:
+ if is_future_version(raw): return "unsupported_version"
+ var data: Dictionary = normalize_snapshot(raw)
+ if not data.has_all(["version", "cash", "inventory", "order", "ledger", "settings", "next_order_id", "history"]): return "incomplete_save"
+ if typeof(data.get("version")) != TYPE_INT or data.get("version") != SAVE_VERSION: return "unsupported_version"
+ var legacy_error: String = ""
+ var legacy: Dictionary = data.duplicate(true)
+ legacy["version"] = V1_SAVE_VERSION
+ legacy_error = validate_v1_snapshot(legacy)
+ if not legacy_error.is_empty(): return legacy_error
+ var required: Array[String] = ["version", "cash", "inventory", "order", "ledger", "settings", "history", "next_order_id", "next_supply_id", "supplies", "reservation"]
+ if data.size() != required.size() or not data.has_all(required): return "invalid_v2_shape"
+ if typeof(data["next_supply_id"]) != TYPE_INT or data["next_supply_id"] != 1: return "invalid_supply_counter"
+ if typeof(data["supplies"]) != TYPE_ARRAY or not data["supplies"].is_empty(): return "unsupported_supplies"
+ if typeof(data["reservation"]) != TYPE_DICTIONARY: return "invalid_reservation"
+ var expected: Dictionary = _expected_reservation(data["order"], data["inventory"])
+ if data["reservation"] != expected: return "invalid_reservation"
+ return ""
+
+static func is_future_version(raw: Dictionary) -> bool:
+ if not raw.has("version"): return false
+ var version: Variant = raw["version"]
+ if typeof(version) not in [TYPE_INT, TYPE_FLOAT]: return false
+ var numeric_version: float = float(version)
+ return is_finite(numeric_version) and floor(numeric_version) == numeric_version and numeric_version > SAVE_VERSION
+
+static func migrate_v1_to_v2(raw: Dictionary) -> Dictionary:
+ var validation: String = validate_v1_snapshot(raw)
+ if not validation.is_empty(): return {}
+ var source: Dictionary = normalize_v1_snapshot(raw)
+ var migrated: Dictionary = {
+  "version": SAVE_VERSION,
+  "cash": source["cash"],
+  "inventory": source["inventory"].duplicate(true),
+  "order": source["order"].duplicate(true),
+  "ledger": source["ledger"].duplicate(true),
+  "settings": source["settings"].duplicate(true),
+  "history": source["history"].duplicate(true),
+  "next_order_id": source["next_order_id"],
+  "next_supply_id": 1,
+  "supplies": [],
+  "reservation": _expected_reservation(source["order"], source["inventory"])
+ }
+ if not validate_v2_snapshot(migrated).is_empty(): return {}
+ return migrated
+
+static func _expected_reservation(current_order: Dictionary, current_inventory: Dictionary) -> Dictionary:
+ if current_order.is_empty() or typeof(current_order.get("phase")) != TYPE_STRING: return {}
+ var phase: String = str(current_order["phase"])
+ if phase in ["offered", "complete", "cancelled", "declined"]: return {}
+ if bool(current_order.get("battery_installed", false)) or int(current_inventory.get(BATTERY_ID, 0)) < 1: return {}
+ return {"order_id": str(current_order.get("id", "")), "item": BATTERY_ID, "quantity": 1}
 
 static func _validate_job(job: Dictionary) -> String:
  if not job.has_all(["id", "customer", "family", "fault", "quote", "phase", "removed_screws", "tightened_screws", "cover_removed", "flex_connected", "battery_removed", "battery_installed", "installed_family", "qc_passed", "paid", "damage", "mistakes", "quality_failures", "reworking", "cancelled_from"]): return "incomplete_order"
