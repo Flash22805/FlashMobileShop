@@ -15,6 +15,7 @@ signal load_requested
 signal new_game_requested
 signal cancel_order_requested
 signal phone_selection_requested(order_id: String)
+signal journal_opened
 signal motion_changed(enabled: bool)
 signal language_changed(language: String)
 
@@ -60,6 +61,7 @@ var cancel_confirmation_button: Button
 var current_state: Dictionary = {}
 var selected_tool: String = ""
 var selected_order_id: String = ""
+var selected_handoff_state: String = ""
 var latest_completed_order: Dictionary = {}
 var last_save_ok: bool = true
 var save_badge: Label
@@ -388,10 +390,15 @@ func set_session(snapshot: Dictionary, stock: int, profit_value: int) -> void:
  latest_completed_order = _latest_completed(current_state)
  var order: Dictionary = current_state.get("order", {})
  var phase: String = str(order.get("phase", ""))
- if str(order.get("id", "")).is_empty() and current_state.get("history", []).is_empty():
+ if bool(current_state.get("queue_mode", false)):
+  selected_order_id = str(current_state.get("selected_order_id", ""))
+ elif str(order.get("id", "")).is_empty() and current_state.get("history", []).is_empty():
   selected_order_id = ""
  elif not str(order.get("id", "")).is_empty() and phase not in ["offered", "declined"]:
   selected_order_id = str(order.get("id", ""))
+ selected_handoff_state = ""
+ if bool(current_state.get("queue_mode", false)):
+  selected_handoff_state = str(_queue_record(selected_order_id).get("handoff_state", ""))
  if order_journal != null: order_journal.set_state(current_state)
  if balance_label != null:
   balance_label.text = "%s ₽" % _format_money(int(snapshot.get("cash", 150000))) if ShopLocale.language == "ru" else "₽%s" % _format_money(int(snapshot.get("cash", 150000)))
@@ -410,6 +417,9 @@ func refresh() -> void:
  if title == null: return
  var order: Dictionary = current_state.get("order", {})
  var phase: String = str(order.get("phase", ""))
+ var queue_mode: bool = bool(current_state.get("queue_mode", false))
+ var waiting_for_parts: Array = current_state.get("waiting_for_parts", [])
+ var selected_is_waiting_for_parts: bool = queue_mode and phase == "install_battery" and waiting_for_parts.has(str(order.get("id", "")))
  save_badge.text = ("Сохранено" if last_save_ok else "Ошибка сохранения") if ShopLocale.language == "ru" else ("Saved" if last_save_ok else "Save failed")
  save_badge.modulate = Color("86e6b4") if last_save_ok else Color("ff857f")
  title.text = (ShopLocale.text("repair_header") % [_model_name(order), _order_number(selected_order_id)]) if repair_mode else ShopLocale.text("phone" if phone_mode else "shop")
@@ -418,13 +428,18 @@ func refresh() -> void:
  hint.add_theme_font_size_override("font_size", 26 if repair_mode else 17)
  status.add_theme_font_size_override("font_size", 26 if repair_mode else 22)
  if repair_mode:
-  status.text = RepairGuidance.title_for(order)
+  status.text = ShopLocale.text("queue_pickup_pending") if queue_mode and selected_handoff_state == "ready_for_pickup" else RepairGuidance.title_for(order)
   status.visible = true
-  hint.text = RepairGuidance.help_for(order, selected_tool, int(current_state.get("inventory", {}).get(RepairDomain.BATTERY_ID, 0)))
+  if queue_mode and selected_handoff_state == "ready_for_pickup":
+   hint.text = ShopLocale.text("queue_pickup_hint")
+  elif selected_is_waiting_for_parts:
+   hint.text = ShopLocale.text("queue_waiting_parts")
+  else:
+   hint.text = RepairGuidance.help_for(order, selected_tool, int(current_state.get("inventory", {}).get(RepairDomain.BATTERY_ID, 0)))
  else:
   hint.text = ShopLocale.text("phone_hint" if phone_mode else "hint")
  journal_button.text = ShopLocale.text("journal_button")
- journal_button.visible = not phone_mode and not repair_mode
+ journal_button.visible = not phone_mode and (not repair_mode or queue_mode)
  var active_order: bool = not order.is_empty() and phase not in ["offered", "complete", "cancelled", "declined"]
  completion_card.visible = not phone_mode and not repair_mode and not active_order and not latest_completed_order.is_empty()
  if not latest_completed_order.is_empty():
@@ -437,12 +452,16 @@ func refresh() -> void:
  resume_button.text = ShopLocale.text("resume")
  motion_button.text = ShopLocale.text("motion")
  language_button.text = "EN" if ShopLocale.language == "ru" else "RU"
- offer_card.visible = not phone_mode and not repair_mode and phase == "offered"
- offer_name.text = "%s · %s" % [ShopLocale.text("offer_title"), str(order.get("customer", ShopLocale.text("customer_name")))]
+ var incoming_offer: Dictionary = order
+ if queue_mode:
+  incoming_offer = current_state.get("incoming_offer", {})
+ var incoming_phase: String = str(incoming_offer.get("phase", ""))
+ offer_card.visible = not phone_mode and not repair_mode and not incoming_offer.is_empty() and incoming_phase == "offered"
+ offer_name.text = "%s · %s" % [ShopLocale.text("offer_title"), str(incoming_offer.get("customer", ShopLocale.text("customer_name")))]
  if ShopLocale.language == "en":
   for ru_name in ["Алексей", "Нина", "Марк", "Майя"]:
    offer_name.text = offer_name.text.replace(ru_name, {"Алексей":"Alex", "Нина":"Nina", "Марк":"Mark", "Майя":"Maya"}[ru_name])
- offer_detail.text = ShopLocale.text("offer_detail")
+ offer_detail.text = ShopLocale.text("queue_offer_detail") % [_order_number(str(incoming_offer.get("id", ""))), _model_name(incoming_offer)] if queue_mode else ShopLocale.text("offer_detail")
  accept_button.text = ShopLocale.text("accept")
  decline_button.text = ShopLocale.text("decline")
  repair_controls.visible = repair_mode
@@ -453,7 +472,7 @@ func refresh() -> void:
  inspect_button.visible = not repair_mode
  inspect_button.text = ShopLocale.text("inspect_from_repair")
  issue_button.text = ShopLocale.text("issue_order")
- issue_button.visible = phase == "issue" and bool(order.get("qc_passed", false)) and not bool(order.get("paid", false))
+ issue_button.visible = not queue_mode and phase == "issue" and bool(order.get("qc_passed", false)) and not bool(order.get("paid", false))
  cancel_button.text = ShopLocale.text("cancel_order")
  cancel_button.visible = _has_active_order()
  save_button.text = ShopLocale.text("manual_save")
@@ -507,8 +526,9 @@ func _localized_customer_name(value: String) -> String:
  return value
 
 func _open_order_journal() -> void:
- if phone_mode or repair_mode or get_tree().paused: return
+ if phone_mode or (repair_mode and not bool(current_state.get("queue_mode", false))) or get_tree().paused: return
  order_journal.set_state(current_state)
+ journal_opened.emit()
  order_journal.show()
  modal_blocker.show()
 
@@ -518,6 +538,12 @@ func _close_order_journal() -> void:
 
 func _select_journal_phone(order_id: String) -> void:
  _close_order_journal()
+ if bool(current_state.get("queue_mode", false)):
+  if not _queue_order_active(order_id):
+   show_status("queue_selection_failed")
+   return
+  phone_selection_requested.emit(order_id)
+  return
  var order: Dictionary = current_state.get("order", {})
  if str(order.get("id", "")) != order_id or str(order.get("phase", "")) in ["offered", "declined", "complete", "cancelled"]:
   show_status("journal_read_only")
@@ -525,6 +551,22 @@ func _select_journal_phone(order_id: String) -> void:
  selected_order_id = order_id
  phone_selection_requested.emit(order_id)
  refresh()
+
+func _queue_order_active(order_id: String) -> bool:
+ for order in current_state.get("active_orders", []):
+  if typeof(order) == TYPE_DICTIONARY and str(order.get("id", "")) == order_id:
+   return str(order.get("phase", "")) not in ["offered", "declined", "complete", "cancelled"]
+ return false
+
+func _queue_record(order_id: String) -> Dictionary:
+ for value in current_state.get("queue_records", []):
+  if typeof(value) != TYPE_DICTIONARY:
+   continue
+  var record: Dictionary = value
+  var repair: Dictionary = record.get("repair", {})
+  if str(repair.get("id", "")) == order_id:
+   return record
+ return {}
 
 func show_status(key: String) -> void:
  status_key = key

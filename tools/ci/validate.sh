@@ -19,6 +19,10 @@ python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-snapshot.log" --timeout 
   "$GODOT_BIN" --headless --path . --script res://tests/run_queue_snapshot.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-adversarial.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_queue_snapshot_adversarial.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-runtime.log" --timeout 180 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_queue_runtime.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/queue-selection.log" --timeout 300 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_queue_selection.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/supplies.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_supplies.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/pointer.log" --timeout 240 -- \

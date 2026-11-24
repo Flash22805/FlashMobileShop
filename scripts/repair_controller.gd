@@ -5,6 +5,7 @@ signal state_changed
 signal supplier_changed
 signal feedback(message_key: String)
 signal order_issued
+signal order_selection_will_change
 
 var domain: RepairDomain = RepairDomain.new()
 var save_slot: String = "profile"
@@ -18,6 +19,9 @@ var _clock_was_active: bool = false
 var _deferred_delivery_ms: int = 0
 var _clock_since_save_ms: int = 0
 var _clock_dirty: bool = false
+var _queue_fixture_enabled: bool = false
+var _queue_fixture_writer: Callable
+var _queue_fixture_reader: Callable
 
 func _ready() -> void:
  set_process(true)
@@ -54,6 +58,9 @@ func start(slot: String = "profile", fresh: bool = false) -> void:
  _deferred_delivery_ms = 0
  _clock_since_save_ms = 0
  _clock_dirty = false
+ _queue_fixture_enabled = false
+ _queue_fixture_writer = Callable()
+ _queue_fixture_reader = Callable()
  _focused = true
  _clock_was_active = false
  delivery_clock.reset(Time.get_ticks_msec())
@@ -73,7 +80,89 @@ func start(slot: String = "profile", fresh: bool = false) -> void:
    feedback.emit("save_corrupt")
  state_changed.emit()
 
+func is_queue_adapter() -> bool:
+ return domain is QueueRuntime
+
+func presentation_snapshot() -> Dictionary:
+ if domain is QueueRuntime:
+  return (domain as QueueRuntime).presentation_snapshot()
+ return domain.snapshot()
+
+func enable_queue_fixture(snapshot: Dictionary, writer: Callable, reader: Callable = Callable()) -> bool:
+ if not isolated or not save_slot.begins_with("isolated_") or not writer.is_valid() or not pending_action.is_empty():
+  feedback.emit("queue_storage_disabled")
+  return false
+ var candidate := QueueRuntime.new()
+ if not candidate.restore(snapshot):
+  feedback.emit("save_corrupt")
+  return false
+ var initial_write: Variant = writer.call(candidate.snapshot())
+ if typeof(initial_write) != TYPE_DICTIONARY or not bool(initial_write.get("ok", false)):
+  last_save_ok = false
+  feedback.emit("save_failed")
+  return false
+ domain = candidate
+ _queue_fixture_writer = writer
+ _queue_fixture_reader = reader
+ _queue_fixture_enabled = true
+ write_blocked = false
+ last_save_ok = true
+ _deferred_delivery_ms = 0
+ _clock_since_save_ms = 0
+ _clock_dirty = false
+ delivery_clock.reset(Time.get_ticks_msec())
+ _clock_was_active = false
+ state_changed.emit()
+ supplier_changed.emit()
+ return true
+
+func select_order(order_id: String) -> bool:
+ if not domain is QueueRuntime:
+  feedback.emit("queue_selection_failed")
+  return false
+ var queue: QueueRuntime = domain as QueueRuntime
+ if not queue.can_select_order(order_id):
+  feedback.emit("queue_selection_failed")
+  return false
+ if not _queue_storage_ready():
+  last_save_ok = false
+  feedback.emit("queue_storage_disabled")
+  return false
+ if queue.selected_order_id == order_id:
+  return true
+ order_selection_will_change.emit()
+ if not pending_action.is_empty():
+  cancel_pending()
+ var active: bool = _focused and (not is_inside_tree() or not get_tree().paused)
+ _sample_delivery_clock(Time.get_ticks_msec(), active)
+ _flush_delivery_clock(true)
+ if not queue.select_order(order_id):
+  feedback.emit("queue_selection_failed")
+  return false
+ _changed_and_save()
+ if last_save_ok:
+  feedback.emit("queue_selected")
+ return true
+
 func accept_offer() -> bool:
+ var offer_id: String = (domain as QueueRuntime).incoming_order_id if domain is QueueRuntime else str(domain.order.get("id", ""))
+ return accept_offer_for(offer_id)
+
+func accept_offer_for(order_id: String) -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
+ if order_id.is_empty():
+  feedback.emit("wrong_order")
+  return false
+ if domain is QueueRuntime:
+  var offer_error: String = (domain as QueueRuntime).can_accept_offer(order_id)
+  if not offer_error.is_empty():
+   feedback.emit(offer_error)
+   return false
+ elif str(domain.order.get("id", "")) != order_id or str(domain.order.get("phase", "")) != "offered":
+  feedback.emit("wrong_order")
+  return false
  if not domain.accept_offer():
   feedback.emit("wrong_order")
   return false
@@ -82,17 +171,37 @@ func accept_offer() -> bool:
  return true
 
 func decline_offer() -> bool:
+ var offer_id: String = (domain as QueueRuntime).incoming_order_id if domain is QueueRuntime else str(domain.order.get("id", ""))
+ return decline_offer_for(offer_id)
+
+func decline_offer_for(order_id: String) -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
+ if domain is QueueRuntime:
+  if (domain as QueueRuntime).incoming_order_id != order_id or order_id.is_empty():
+   feedback.emit("wrong_order")
+   return false
+ elif str(domain.order.get("id", "")) != order_id or str(domain.order.get("phase", "")) != "offered":
+  feedback.emit("wrong_order")
+  return false
  if not domain.decline_offer(): return false
  _changed_and_save()
  if last_save_ok: feedback.emit("order_declined")
  return true
 
 func create_offer(customer_name: String) -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
  if not domain.make_offer(customer_name): return false
  _changed_and_save()
  return true
 
 func buy_battery() -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
  var error: String = domain.buy_battery()
  if not error.is_empty():
   feedback.emit(error)
@@ -108,6 +217,9 @@ func reserved_for(order_id: String) -> bool:
  return domain.reserved_for(order_id)
 
 func place_supply_order(request_id: String, quantity: Variant) -> Dictionary:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return {"ok": false, "error": "queue_storage_disabled", "supply_id": ""}
  if not pending_action.is_empty():
   feedback.emit("action_busy")
   return {"ok": false, "error": "action_busy", "supply_id": ""}
@@ -130,6 +242,9 @@ func can_apply_parcel(supply_id: String, action: String, payload: Dictionary = {
  return domain.can_apply_parcel(supply_id, action, payload)
 
 func apply_parcel_action(supply_id: String, action: String, payload: Dictionary = {}) -> String:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return "queue_storage_disabled"
  if not pending_action.is_empty():
   feedback.emit("action_busy")
   return "action_busy"
@@ -145,6 +260,8 @@ func apply_parcel_action(supply_id: String, action: String, payload: Dictionary 
  return ""
 
 func advance_delivery(elapsed_ms: Variant) -> String:
+ if not _queue_storage_ready():
+  return "queue_storage_disabled"
  if not InventoryDomain.elapsed_valid(elapsed_ms):
   return "invalid_elapsed"
  var elapsed: int = int(elapsed_ms)
@@ -169,6 +286,9 @@ func _supplier_changed_and_save() -> void:
   feedback.emit("save_failed")
 
 func prepare_action(action: String, payload: Dictionary) -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
  if not pending_action.is_empty():
   feedback.emit("action_busy")
   return false
@@ -178,12 +298,12 @@ func prepare_action(action: String, payload: Dictionary) -> bool:
   if error != "no_order": _changed_and_save()
   if last_save_ok: feedback.emit(error)
   return false
- pending_action = {"action": action, "payload": payload.duplicate(true), "state": domain.snapshot()}
+ pending_action = {"action": action, "payload": payload.duplicate(true), "state": domain.snapshot(), "order_id": _current_action_order_id()}
  return true
 
 func commit_pending() -> bool:
  if pending_action.is_empty(): return false
- if pending_action["state"] != domain.snapshot():
+ if pending_action["order_id"] != _current_action_order_id() or pending_action["state"] != domain.snapshot():
   pending_action.clear()
   _flush_delivery_clock(true)
   feedback.emit("action_interrupted")
@@ -217,6 +337,9 @@ func perform(action: String, payload: Dictionary = {}) -> bool:
  return commit_pending()
 
 func issue_order() -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
  if not pending_action.is_empty():
   feedback.emit("action_busy")
   return false
@@ -233,9 +356,27 @@ func issue_order() -> bool:
  order_issued.emit()
  return true
 
-func cancel_order() -> bool:
- cancel_pending()
- if not domain.cancel_order():
+func cancel_order(order_id: String = "") -> bool:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return false
+ var target_id: String = order_id
+ if domain is QueueRuntime:
+  if target_id.is_empty(): target_id = (domain as QueueRuntime).selected_order_id
+  var target: Dictionary = (domain as QueueRuntime).record_for(target_id)
+  if target.is_empty() or str(target["repair"].get("phase", "")) in QueueRuntime.TERMINAL_PHASES:
+   feedback.emit("wrong_order")
+   return false
+  if int(target.get("intake_id", 0)) > 0 and target_id != (domain as QueueRuntime).selected_order_id:
+   feedback.emit("wrong_order")
+   return false
+  if int(target.get("intake_id", 0)) > 0:
+   order_selection_will_change.emit()
+  if not pending_action.is_empty(): cancel_pending()
+ else:
+  cancel_pending()
+ var cancelled: bool = (domain as QueueRuntime).cancel_order_for(target_id) if domain is QueueRuntime else domain.cancel_order()
+ if not cancelled:
   feedback.emit("wrong_order")
   return false
  _changed_and_save()
@@ -243,6 +384,9 @@ func cancel_order() -> bool:
  return true
 
 func update_setting(key: String, value: Variant) -> void:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return
  if domain.set_setting(key, value): _changed_and_save()
 
 func save_manual() -> bool:
@@ -253,6 +397,10 @@ func save_manual() -> bool:
   _emit_save_feedback_without_rebuild()
   feedback.emit("save_failed")
   return false
+ if is_queue_adapter() and not _queue_storage_ready():
+  last_save_ok = false
+  feedback.emit("queue_storage_disabled")
+  return false
  var result: Dictionary = _write_snapshot()
  _record_save_result(result)
  if pending_action.is_empty(): state_changed.emit()
@@ -261,6 +409,8 @@ func save_manual() -> bool:
  return last_save_ok
 
 func load_manual() -> bool:
+ if is_queue_adapter():
+  return _load_queue_fixture()
  var loaded: Dictionary = RepairSave.load_slot(save_slot)
  if not bool(loaded.get("ok", false)):
   last_save_ok = false
@@ -288,13 +438,16 @@ func load_manual() -> bool:
  return true
 
 func new_game() -> void:
+ if not _queue_storage_ready():
+  feedback.emit("queue_storage_disabled")
+  return
  pending_action.clear()
  _deferred_delivery_ms = 0
  _clock_since_save_ms = 0
  _clock_dirty = false
  delivery_clock.reset(Time.get_ticks_msec())
  _clock_was_active = false
- domain = RepairDomain.new()
+ domain = QueueRuntime.new() if is_queue_adapter() else RepairDomain.new()
  write_blocked = false
  _changed_and_save(true)
  if last_save_ok: feedback.emit("new_game_started")
@@ -314,6 +467,17 @@ func _changed_and_save(explicit_reset: bool = false) -> void:
   feedback.emit("save_failed")
 
 func _write_snapshot(explicit_reset: bool = false) -> Dictionary:
+ if domain is QueueRuntime:
+  if not _queue_storage_ready():
+   return {"ok": false, "error": "queue_storage_disabled"}
+  var snapshot: Dictionary = domain.snapshot()
+  var validation: String = QueueSnapshot.validate_snapshot(snapshot)
+  if not validation.is_empty():
+   return {"ok": false, "error": validation}
+  var result: Variant = _queue_fixture_writer.call(snapshot)
+  if typeof(result) == TYPE_DICTIONARY:
+   return result
+  return {"ok": false, "error": "queue_storage_disabled"}
  return RepairSave.save_slot(save_slot, domain.snapshot(), explicit_reset)
 
 func _record_save_result(result: Dictionary) -> void:
@@ -357,6 +521,8 @@ func _take_deferred_delivery_ms() -> int:
  return elapsed
 
 func _apply_delivery_elapsed(elapsed_ms: int, persist: bool, force_save: bool) -> bool:
+ if domain is QueueRuntime and not _queue_storage_ready():
+  return false
  if elapsed_ms <= 0:
   return false
  var active_supply: Dictionary = {}
@@ -397,3 +563,41 @@ func _persist_clock_checkpoint() -> void:
  supplier_changed.emit()
  if not last_save_ok:
   feedback.emit("save_failed")
+
+func _queue_storage_ready() -> bool:
+ if not domain is QueueRuntime:
+  return true
+ return _queue_fixture_enabled and isolated and save_slot.begins_with("isolated_") and _queue_fixture_writer.is_valid()
+
+func _current_action_order_id() -> String:
+ if domain is QueueRuntime:
+  return (domain as QueueRuntime).selected_order_id
+ return str(domain.order.get("id", ""))
+
+func _load_queue_fixture() -> bool:
+ if not _queue_storage_ready() or not _queue_fixture_reader.is_valid():
+  last_save_ok = false
+  feedback.emit("queue_storage_disabled")
+  return false
+ var loaded: Variant = _queue_fixture_reader.call()
+ if typeof(loaded) != TYPE_DICTIONARY or not bool(loaded.get("ok", false)) or typeof(loaded.get("data")) != TYPE_DICTIONARY:
+  last_save_ok = false
+  feedback.emit("save_not_found" if typeof(loaded) == TYPE_DICTIONARY and bool(loaded.get("not_found", false)) else "save_corrupt")
+  return false
+ var candidate := QueueRuntime.new()
+ if not candidate.restore(loaded["data"]):
+  last_save_ok = false
+  feedback.emit("save_corrupt")
+  return false
+ domain = candidate
+ pending_action.clear()
+ _deferred_delivery_ms = 0
+ _clock_since_save_ms = 0
+ _clock_dirty = false
+ delivery_clock.reset(Time.get_ticks_msec())
+ _clock_was_active = false
+ last_save_ok = true
+ write_blocked = false
+ state_changed.emit()
+ feedback.emit("loaded")
+ return true

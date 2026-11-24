@@ -50,6 +50,8 @@ func build(phone_view: PhoneInspection, shop: ShopEnvironment, view_camera: Shop
  environment = shop
  camera = view_camera
  controller = session
+ if not controller.order_selection_will_change.is_connected(abort_in_flight):
+  controller.order_selection_will_change.connect(abort_in_flight)
  var layer := CanvasLayer.new()
  layer.layer = 0
  add_child(layer)
@@ -594,11 +596,14 @@ func _tray_point(index: int) -> Vector3:
 
 func _update_battery_variants(state: Dictionary) -> void:
  if replacement_battery == null or wrong_battery == null: return
- var phase: String = str(state.get("phase", ""))
  var inventory_count: int = int(controller.domain.inventory.get(RepairDomain.BATTERY_ID, 0))
  var installed: bool = bool(state.get("battery_installed", false))
+ var order_id: String = str(state.get("id", ""))
+ var available_to_selected: bool = inventory_count > 0
+ if controller.is_queue_adapter():
+  available_to_selected = controller.reserved_for(order_id)
  var battery_home: Vector3 = original_part_transforms["Battery"].origin
- replacement_battery.visible = installed or inventory_count > 0
+ replacement_battery.visible = installed or available_to_selected
  for tag in replacement_battery.find_children("*", "Label3D", true, false): tag.visible = not installed
  replacement_battery.global_position = battery_home if installed else _tray_point(4)
  wrong_battery.visible = active
