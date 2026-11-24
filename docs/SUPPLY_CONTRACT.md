@@ -43,7 +43,7 @@ are id/request_id/supplier/item/quantity/unit_cost/total_cost. Returned dictiona
   Payload uses exact `part` strings above; store additionally requires `family=astra_one`. Unknown IDs/actions/parts reject.
   Caller invokes after completed physical gesture, never on tap/hover/gesture start; backend validates semantic targets/order.
 - Parcel FSM: `in_transit -> arrived -> tape_removed -> flaps_open -> receipt_checked -> stored`.
-  tear_tape only at arrived; open_flap only at tape_removed, each bit once; fourth flap advances to flaps_open;
+  tear_tape only at arrived; open_flap only at tape_removed, each bit once. The two outer lids (Front/Back bits0/1) may open in either order; BOTH must be open before either inner side lid (Left/Right bits2/3), so the model cannot pass through a closed upper board. The fourth flap advances to flaps_open;
   inspect_receipt only at flaps_open; store_pack only at receipt_checked, unique index once, credits ONE battery;
   last pack advances to stored. Partial storing remains receipt_checked; all these committed actions autosave.
   No intermediate animation pose or separate tape/receipt bool: phase+two masks fully encode durable progress.

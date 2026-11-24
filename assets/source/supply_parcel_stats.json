@@ -1,0 +1,629 @@
+{
+  "asset": "Original FlashMobile ASTRA ONE spare-parts delivery parcel",
+  "blender_version": "4.5.16 LTS",
+  "blender_build_hash": "3f6797307da5",
+  "units": "meters",
+  "source_axes": "Blender Z-up; X is width, Y is depth, and the labeled front faces -Y",
+  "glb_axes": "glTF Y-up; coordinates map from Blender as (x, y, z) to (x, z, -y)",
+  "source_file": "assets/source/supply_parcel.blend",
+  "glb_file": "assets/models/supply_parcel.glb",
+  "preview_file": "docs/previews/supply_parcel.png",
+  "source_mesh_objects": 41,
+  "source_triangle_count": 9728,
+  "glb_bytes": 539508,
+  "glb_unique_meshes": 41,
+  "glb_mesh_nodes": 41,
+  "glb_triangles_instances": 9728,
+  "glb_material_count": 12,
+  "embedded_images": 0,
+  "external_uris": 0,
+  "closed_glb_bounds_blender_z_up_m": {
+    "min": [
+      -0.1207,
+      -0.0916,
+      0.0
+    ],
+    "max": [
+      0.1207,
+      0.0916,
+      0.0959055
+    ],
+    "size": [
+      0.2414,
+      0.1832,
+      0.0959055
+    ]
+  },
+  "approximate_cardboard_body_dimensions_m": [
+    0.24,
+    0.18,
+    0.085
+  ],
+  "closed_lid_seam_gap_m": 0.0006,
+  "outer_flap_stack_offset_m": 0.0038,
+  "exterior_facing_standoff_m": 0.0007,
+  "mechanical_clearances_m": {
+    "outer_inner_board_vertical_gap_m": 0.0008,
+    "tape_topstripe_above_outerpaper_m": 0.00025,
+    "tape_leg_outside_outerpaper_m": 0.0002,
+    "tape_topstripe_leg_y_overlap_m": 0.00015,
+    "tape_topstripe_leg_z_overlap_m": 0.00015
+  },
+  "limits": {
+    "triangles_max": 18000,
+    "mesh_nodes_max": 50,
+    "materials_max": 12
+  },
+  "flap_interaction": {
+    "FlapFront": {
+      "axis_blender": "X",
+      "axis_index": 0,
+      "degrees": -165.0,
+      "mapped_gltf_axis": "X",
+      "mapped_gltf_degrees": -165.0
+    },
+    "FlapBack": {
+      "axis_blender": "X",
+      "axis_index": 0,
+      "degrees": 165.0,
+      "mapped_gltf_axis": "X",
+      "mapped_gltf_degrees": 165.0
+    },
+    "FlapLeft": {
+      "axis_blender": "Y",
+      "axis_index": 1,
+      "degrees": 165.0,
+      "mapped_gltf_axis": "Z",
+      "mapped_gltf_degrees": -165.0
+    },
+    "FlapRight": {
+      "axis_blender": "Y",
+      "axis_index": 1,
+      "degrees": -165.0,
+      "mapped_gltf_axis": "Z",
+      "mapped_gltf_degrees": 165.0
+    }
+  },
+  "root_pivots_blender_z_up_m": {
+    "ParcelBase": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "TapeSeal": [
+      0.0,
+      0.0,
+      0.085
+    ],
+    "FlapFront": [
+      0.0,
+      -0.09,
+      0.085
+    ],
+    "FlapBack": [
+      0.0,
+      0.09,
+      0.085
+    ],
+    "FlapLeft": [
+      -0.12,
+      0.0,
+      0.085
+    ],
+    "FlapRight": [
+      0.12,
+      0.0,
+      0.085
+    ],
+    "FoamTray": [
+      0.0,
+      0.0,
+      0.007
+    ],
+    "Receipt": [
+      0.0,
+      -0.049,
+      0.044
+    ],
+    "BatteryPack": [
+      0.0,
+      0.019,
+      0.03
+    ]
+  },
+  "source_groups": {
+    "ParcelBase": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.1207,
+          -0.090752,
+          0.0
+        ],
+        "max_m": [
+          0.1207,
+          0.0907,
+          0.085
+        ],
+        "size_m": [
+          0.2414,
+          0.181452,
+          0.085
+        ]
+      },
+      "direct_mesh_children": 6
+    },
+    "TapeSeal": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.008,
+          -0.0916,
+          -0.06
+        ],
+        "max_m": [
+          0.0115,
+          0.0916,
+          0.0109055
+        ],
+        "size_m": [
+          0.0195,
+          0.1832,
+          0.0709055
+        ]
+      },
+      "direct_mesh_children": 1
+    },
+    "FlapFront": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        -0.09,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.119,
+          0.0,
+          0.0021
+        ],
+        "max_m": [
+          0.119,
+          0.0897,
+          0.00648
+        ],
+        "size_m": [
+          0.238,
+          0.0897,
+          0.00438
+        ]
+      },
+      "direct_mesh_children": 7
+    },
+    "FlapBack": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        0.09,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.119,
+          -0.0897,
+          0.0021
+        ],
+        "max_m": [
+          0.119,
+          0.0,
+          0.00577
+        ],
+        "size_m": [
+          0.238,
+          0.0897,
+          0.00367
+        ]
+      },
+      "direct_mesh_children": 6
+    },
+    "FlapLeft": {
+      "pivot_blender_z_up_m": [
+        -0.12,
+        0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          0.0,
+          -0.087,
+          -0.0017
+        ],
+        "max_m": [
+          0.128,
+          0.087,
+          0.0015
+        ],
+        "size_m": [
+          0.128,
+          0.174,
+          0.0032
+        ]
+      },
+      "direct_mesh_children": 5
+    },
+    "FlapRight": {
+      "pivot_blender_z_up_m": [
+        0.12,
+        0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.128,
+          -0.087,
+          -0.0017
+        ],
+        "max_m": [
+          0.0,
+          0.087,
+          0.0015
+        ],
+        "size_m": [
+          0.128,
+          0.174,
+          0.0032
+        ]
+      },
+      "direct_mesh_children": 5
+    },
+    "FoamTray": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.007
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.107,
+          -0.074,
+          0.0
+        ],
+        "max_m": [
+          0.107,
+          0.075,
+          0.037
+        ],
+        "size_m": [
+          0.214,
+          0.149,
+          0.037
+        ]
+      },
+      "direct_mesh_children": 3
+    },
+    "Receipt": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        -0.049,
+        0.044
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.0435,
+          -0.022,
+          5e-06
+        ],
+        "max_m": [
+          0.0435,
+          0.0226426,
+          0.000752
+        ],
+        "size_m": [
+          0.087,
+          0.0446426,
+          0.000747
+        ]
+      },
+      "direct_mesh_children": 4
+    },
+    "BatteryPack": {
+      "pivot_blender_z_up_m": [
+        0.0,
+        0.019,
+        0.03
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.0235,
+          -0.038,
+          0.0
+        ],
+        "max_m": [
+          0.0235,
+          0.0405,
+          0.013002
+        ],
+        "size_m": [
+          0.047,
+          0.0785,
+          0.013002
+        ]
+      },
+      "direct_mesh_children": 4
+    }
+  },
+  "glb_groups": {
+    "ParcelBase": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.1207,
+          -0.090752,
+          0.0
+        ],
+        "max_m": [
+          0.1207,
+          0.0907,
+          0.085
+        ],
+        "size_m": [
+          0.2414,
+          0.181452,
+          0.085
+        ]
+      },
+      "direct_mesh_children": 6
+    },
+    "BatteryPack": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        0.019,
+        0.03
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.0235,
+          -0.038,
+          0.0
+        ],
+        "max_m": [
+          0.0235,
+          0.0405,
+          0.013002
+        ],
+        "size_m": [
+          0.047,
+          0.0785,
+          0.013002
+        ]
+      },
+      "direct_mesh_children": 4
+    },
+    "FlapBack": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        0.09,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.119,
+          -0.0897,
+          0.0021
+        ],
+        "max_m": [
+          0.119,
+          0.0,
+          0.00577
+        ],
+        "size_m": [
+          0.238,
+          0.0897,
+          0.00367
+        ]
+      },
+      "direct_mesh_children": 6
+    },
+    "FlapFront": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        -0.09,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.119,
+          0.0,
+          0.0021
+        ],
+        "max_m": [
+          0.119,
+          0.0897,
+          0.00648
+        ],
+        "size_m": [
+          0.238,
+          0.0897,
+          0.00438
+        ]
+      },
+      "direct_mesh_children": 7
+    },
+    "FlapLeft": {
+      "pivot_imported_blender_z_up_m": [
+        -0.12,
+        -0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          0.0,
+          -0.087,
+          -0.0017
+        ],
+        "max_m": [
+          0.128,
+          0.087,
+          0.0015
+        ],
+        "size_m": [
+          0.128,
+          0.174,
+          0.0032
+        ]
+      },
+      "direct_mesh_children": 5
+    },
+    "FlapRight": {
+      "pivot_imported_blender_z_up_m": [
+        0.12,
+        0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.128,
+          -0.087,
+          -0.0017
+        ],
+        "max_m": [
+          0.0,
+          0.087,
+          0.0015
+        ],
+        "size_m": [
+          0.128,
+          0.174,
+          0.0032
+        ]
+      },
+      "direct_mesh_children": 5
+    },
+    "FoamTray": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.007
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.107,
+          -0.074,
+          0.0
+        ],
+        "max_m": [
+          0.107,
+          0.075,
+          0.037
+        ],
+        "size_m": [
+          0.214,
+          0.149,
+          0.037
+        ]
+      },
+      "direct_mesh_children": 3
+    },
+    "Receipt": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        -0.049,
+        0.044
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.0435,
+          -0.022,
+          5e-06
+        ],
+        "max_m": [
+          0.0435,
+          0.0226426,
+          0.000752
+        ],
+        "size_m": [
+          0.087,
+          0.0446426,
+          0.000747
+        ]
+      },
+      "direct_mesh_children": 4
+    },
+    "TapeSeal": {
+      "pivot_imported_blender_z_up_m": [
+        0.0,
+        0.0,
+        0.085
+      ],
+      "local_bounds_blender_z_up": {
+        "min_m": [
+          -0.008,
+          -0.0916,
+          -0.06
+        ],
+        "max_m": [
+          0.0115,
+          0.0916,
+          0.0109055
+        ],
+        "size_m": [
+          0.0195,
+          0.1832,
+          0.0709055
+        ]
+      },
+      "direct_mesh_children": 1
+    }
+  },
+  "validation": {
+    "source_blend_reopened": true,
+    "reexported_from_reopened_source": true,
+    "glb_imported_into_fresh_blender_scene": true,
+    "exact_independent_roots": [
+      "ParcelBase",
+      "TapeSeal",
+      "FlapFront",
+      "FlapBack",
+      "FlapLeft",
+      "FlapRight",
+      "FoamTray",
+      "Receipt",
+      "BatteryPack"
+    ],
+    "finite_positions_and_normals": true,
+    "unit_normals": true,
+    "dimensions_and_pivots_roundtrip": true,
+    "material_and_geometry_budgets": true,
+    "mechanical_clearances_positive": true,
+    "no_external_texture_or_buffer_uris": true,
+    "render_only_objects_excluded": true,
+    "godot_import": "Not run in this asset task; lead handoff check remains."
+  },
+  "render": {
+    "renderer": "Blender Cycles CPU",
+    "resolution": [
+      1600,
+      1000
+    ],
+    "samples": 40,
+    "states": [
+      "sealed parcel",
+      "opened parcel with four flaps rotated and seal removed"
+    ]
+  },
+  "provenance": "All parcel, foam, sleeve, battery, receipt, barcode and monoline lettering geometry and copy are original project work. No third-party model, font, image, texture, paid provider or external GLB dependency was used. The existing Inter font and OFL-1.1 notice remain untouched for other assets.",
+  "reproduction": [
+    ".tools/blender-4.5.16/blender-4.5.16-windows-x64/blender.exe -b -t 4 --python tools/art/generate_supply_parcel.py",
+    ".tools/blender-4.5.16/blender-4.5.16-windows-x64/blender.exe -b -t 4 --python tools/art/generate_supply_parcel.py -- --roundtrip"
+  ]
+}
