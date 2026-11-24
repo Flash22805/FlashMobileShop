@@ -2,7 +2,8 @@ class_name RepairDomain
 extends RefCounted
 
 const V1_SAVE_VERSION: int = 1
-const SAVE_VERSION: int = 2
+const V2_SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 const STARTING_CASH: int = 150000
 const BATTERY_COST: int = 1500
 const REPAIR_QUOTE: int = 4200
@@ -84,11 +85,136 @@ func buy_battery() -> String:
   return "stock_owned"
  if cash < BATTERY_COST:
   return "insufficient_funds"
+ if int(inventory.get(BATTERY_ID, 0)) + InventoryDomain.outstanding_packs(supplies) + 1 > InventoryDomain.STOCK_CAPACITY:
+  return "capacity_full"
  cash -= BATTERY_COST
  inventory[BATTERY_ID] = 1
  ledger.append({"kind": "cost", "item": BATTERY_ID, "amount": -BATTERY_COST, "balance": cash, "order_id": ""})
  _reconcile_reservation()
  return ""
+
+func place_supply_order(request_id: String, quantity: Variant) -> Dictionary:
+ if not InventoryDomain.request_id_valid(request_id):
+  return _supply_order_result(false, "invalid_request_id", "")
+ if not _integer(quantity, 1, 3):
+  return _supply_order_result(false, "invalid_quantity", "")
+ var requested_quantity: int = int(quantity)
+ for supply in supplies:
+  if str(supply.get("request_id", "")) != request_id:
+   continue
+  if int(supply.get("quantity", 0)) != requested_quantity:
+   return _supply_order_result(false, "request_conflict", "")
+  return _supply_order_result(true, "", str(supply["id"]))
+ for supply in supplies:
+  if str(supply.get("phase", "")) != "stored":
+   return _supply_order_result(false, "supply_busy", "")
+ if next_supply_id >= 1000000:
+  return _supply_order_result(false, "supply_counter_limit", "")
+ var total_cost: int = requested_quantity * BATTERY_COST
+ if cash < total_cost:
+  return _supply_order_result(false, "insufficient_funds", "")
+ if int(inventory.get(BATTERY_ID, 0)) + InventoryDomain.outstanding_packs(supplies) + requested_quantity > 20:
+  return _supply_order_result(false, "capacity_full", "")
+ if ledger.size() >= 1000000 or cash - total_cost < 0:
+  return _supply_order_result(false, "accounting_limit", "")
+ var supply_id: String = "supply-%d" % next_supply_id
+ var record: Dictionary = {
+  "id": supply_id,
+  "request_id": request_id,
+  "supplier": "astra_parts",
+  "item": BATTERY_ID,
+  "quantity": requested_quantity,
+  "unit_cost": BATTERY_COST,
+  "total_cost": total_cost,
+  "remaining_ms": 30000,
+  "phase": "in_transit",
+  "flaps_opened": 0,
+  "stored_mask": 0
+ }
+ cash -= total_cost
+ supplies.append(record)
+ ledger.append({"kind": "supply_cost", "item": BATTERY_ID, "amount": -total_cost, "balance": cash, "order_id": "", "supply_id": supply_id, "quantity": requested_quantity})
+ next_supply_id += 1
+ return _supply_order_result(true, "", supply_id)
+
+func advance_delivery(elapsed_ms: Variant) -> String:
+ if not InventoryDomain.elapsed_valid(elapsed_ms):
+  return "invalid_elapsed"
+ if int(elapsed_ms) == 0:
+  return ""
+ for supply in supplies:
+  if str(supply.get("phase", "")) != "in_transit":
+   continue
+  var remaining: int = maxi(0, int(supply["remaining_ms"]) - int(elapsed_ms))
+  supply["remaining_ms"] = remaining
+  if remaining == 0:
+   supply["phase"] = "arrived"
+  return ""
+ return ""
+
+func can_apply_parcel(supply_id: String, action: String, payload: Dictionary = {}) -> String:
+ var supply: Dictionary = _find_supply(supply_id)
+ if supply.is_empty():
+  return "unknown_supply"
+ var part: String = str(payload.get("part", ""))
+ match action:
+  "tear_tape":
+   if part != "TapeSeal": return "wrong_target"
+   if str(supply.get("phase", "")) != "arrived": return "wrong_order"
+  "open_flap":
+   if part not in InventoryDomain.FLAP_PARTS: return "wrong_target"
+   if str(supply.get("phase", "")) != "tape_removed": return "wrong_order"
+   var flap_bit: int = 1 << InventoryDomain.FLAP_PARTS.find(part)
+   if (int(supply.get("flaps_opened", 0)) & flap_bit) != 0: return "repeated_action"
+   if flap_bit >= 4 and (int(supply.get("flaps_opened", 0)) & 3) != 3: return "wrong_order"
+  "inspect_receipt":
+   if part != "Receipt": return "wrong_target"
+   if str(supply.get("phase", "")) != "flaps_open": return "wrong_order"
+  "store_pack":
+   if part != "BatteryPack" or str(payload.get("target", "")) != "stock": return "wrong_target"
+   if str(payload.get("family", "")) != FAMILY_ID: return "wrong_family"
+   if not _integer(payload.get("index"), 0, int(supply.get("quantity", 0)) - 1): return "unknown_part"
+   if str(supply.get("phase", "")) != "receipt_checked": return "wrong_order"
+   if (int(supply.get("stored_mask", 0)) & (1 << int(payload["index"]))) != 0: return "repeated_action"
+  _:
+   return "unknown_action"
+ return ""
+
+func apply_parcel_action(supply_id: String, action: String, payload: Dictionary = {}) -> String:
+ var error: String = can_apply_parcel(supply_id, action, payload)
+ if not error.is_empty():
+  return error
+ var supply: Dictionary = _find_supply(supply_id)
+ match action:
+  "tear_tape":
+   supply["phase"] = "tape_removed"
+  "open_flap":
+   var flap_bit: int = 1 << InventoryDomain.FLAP_PARTS.find(str(payload["part"]))
+   supply["flaps_opened"] = int(supply["flaps_opened"]) | flap_bit
+   if int(supply["flaps_opened"]) == 15: supply["phase"] = "flaps_open"
+  "inspect_receipt":
+   supply["phase"] = "receipt_checked"
+  "store_pack":
+   var index: int = int(payload["index"])
+   var bit: int = 1 << index
+   supply["stored_mask"] = int(supply["stored_mask"]) | bit
+   inventory[BATTERY_ID] = int(inventory.get(BATTERY_ID, 0)) + 1
+   ledger.append({"kind": "stock_receipt", "item": BATTERY_ID, "amount": 0, "balance": cash, "order_id": "", "supply_id": supply_id, "pack_index": index})
+   if int(supply["stored_mask"]) == (1 << int(supply["quantity"])) - 1: supply["phase"] = "stored"
+   _reconcile_reservation()
+ return ""
+
+func supply_record(supply_id: String) -> Dictionary:
+ return _find_supply(supply_id).duplicate(true)
+
+func _find_supply(supply_id: String) -> Dictionary:
+ for value in supplies:
+  if str(value.get("id", "")) == supply_id:
+   return value
+ return {}
+
+static func _supply_order_result(ok: bool, error: String, supply_id: String) -> Dictionary:
+ return {"ok": ok, "error": error, "supply_id": supply_id}
 
 func can_apply(action: String, payload: Dictionary = {}) -> String:
  if action == "issue":
@@ -267,6 +393,9 @@ func restore(data: Dictionary) -> bool:
  if int(normalized["version"]) == V1_SAVE_VERSION:
   normalized = migrate_v1_to_v2(normalized)
   if normalized.is_empty(): return false
+ if int(normalized["version"]) == V2_SAVE_VERSION:
+  normalized = migrate_v2_to_v3(normalized)
+  if normalized.is_empty(): return false
  data = normalized
  cash = int(data["cash"])
  inventory = data["inventory"].duplicate(true)
@@ -385,11 +514,22 @@ static func normalize_snapshot(raw: Dictionary) -> Dictionary:
  var result: Dictionary = raw.duplicate(true)
  if typeof(result.get("version")) == TYPE_FLOAT and _integer(result["version"], 0, 100000000):
   result["version"] = int(result["version"])
- if typeof(result.get("version")) != TYPE_INT or result["version"] != SAVE_VERSION:
+ if typeof(result.get("version")) == TYPE_INT and result["version"] == SAVE_VERSION:
+  return InventoryDomain.normalize_v3_snapshot(result)
+ if typeof(result.get("version")) == TYPE_INT and result["version"] == V2_SAVE_VERSION:
+  return normalize_v2_snapshot(result)
+ return normalize_v1_snapshot(result)
+
+static func normalize_v2_snapshot(raw: Dictionary) -> Dictionary:
+ # Frozen copy of the published foundation normalizer; stock remains 0..1.
+ var result: Dictionary = raw.duplicate(true)
+ if typeof(result.get("version")) == TYPE_FLOAT and _integer(result["version"], 0, 100000000):
+  result["version"] = int(result["version"])
+ if typeof(result.get("version")) != TYPE_INT or result["version"] != V2_SAVE_VERSION:
   return normalize_v1_snapshot(result)
  result["version"] = V1_SAVE_VERSION
  result = normalize_v1_snapshot(result)
- result["version"] = SAVE_VERSION
+ result["version"] = V2_SAVE_VERSION
  if _integer(result.get("next_supply_id"), 1, 1000000): result["next_supply_id"] = int(result["next_supply_id"])
  if typeof(result.get("reservation")) == TYPE_DICTIONARY and _integer(result["reservation"].get("quantity"), 1, 1):
   result["reservation"]["quantity"] = int(result["reservation"]["quantity"])
@@ -402,14 +542,16 @@ static func validate_snapshot(raw: Dictionary) -> String:
   return validate_v1_snapshot(data)
  if typeof(data.get("version")) != TYPE_INT: return "unsupported_version"
  if int(data["version"]) == V1_SAVE_VERSION: return validate_v1_snapshot(data)
- if int(data["version"]) == SAVE_VERSION: return validate_v2_snapshot(data)
+ if int(data["version"]) == V2_SAVE_VERSION: return validate_v2_snapshot(data)
+ if int(data["version"]) == SAVE_VERSION:
+  return InventoryDomain.validate_v3_snapshot(data, func(job: Dictionary) -> String: return _validate_job(job), func(current_order: Dictionary, current_inventory: Dictionary) -> Dictionary: return _expected_reservation(current_order, current_inventory))
  return "unsupported_version"
 
 static func validate_v2_snapshot(raw: Dictionary) -> String:
- if is_future_version(raw): return "unsupported_version"
- var data: Dictionary = normalize_snapshot(raw)
+ if _is_future_version_for(raw, V2_SAVE_VERSION): return "unsupported_version"
+ var data: Dictionary = normalize_v2_snapshot(raw)
  if not data.has_all(["version", "cash", "inventory", "order", "ledger", "settings", "next_order_id", "history"]): return "incomplete_save"
- if typeof(data.get("version")) != TYPE_INT or data.get("version") != SAVE_VERSION: return "unsupported_version"
+ if typeof(data.get("version")) != TYPE_INT or data.get("version") != V2_SAVE_VERSION: return "unsupported_version"
  var legacy_error: String = ""
  var legacy: Dictionary = data.duplicate(true)
  legacy["version"] = V1_SAVE_VERSION
@@ -425,18 +567,21 @@ static func validate_v2_snapshot(raw: Dictionary) -> String:
  return ""
 
 static func is_future_version(raw: Dictionary) -> bool:
+ return _is_future_version_for(raw, SAVE_VERSION)
+
+static func _is_future_version_for(raw: Dictionary, current_version: int) -> bool:
  if not raw.has("version"): return false
  var version: Variant = raw["version"]
  if typeof(version) not in [TYPE_INT, TYPE_FLOAT]: return false
  var numeric_version: float = float(version)
- return is_finite(numeric_version) and floor(numeric_version) == numeric_version and numeric_version > SAVE_VERSION
+ return is_finite(numeric_version) and floor(numeric_version) == numeric_version and numeric_version > current_version
 
 static func migrate_v1_to_v2(raw: Dictionary) -> Dictionary:
  var validation: String = validate_v1_snapshot(raw)
  if not validation.is_empty(): return {}
  var source: Dictionary = normalize_v1_snapshot(raw)
  var migrated: Dictionary = {
-  "version": SAVE_VERSION,
+  "version": V2_SAVE_VERSION,
   "cash": source["cash"],
   "inventory": source["inventory"].duplicate(true),
   "order": source["order"].duplicate(true),
@@ -449,6 +594,13 @@ static func migrate_v1_to_v2(raw: Dictionary) -> Dictionary:
   "reservation": _expected_reservation(source["order"], source["inventory"])
  }
  if not validate_v2_snapshot(migrated).is_empty(): return {}
+ return migrated
+
+static func migrate_v2_to_v3(raw: Dictionary) -> Dictionary:
+ if not validate_v2_snapshot(raw).is_empty(): return {}
+ var migrated: Dictionary = normalize_v2_snapshot(raw)
+ migrated["version"] = SAVE_VERSION
+ if not validate_snapshot(migrated).is_empty(): return {}
  return migrated
 
 static func _expected_reservation(current_order: Dictionary, current_inventory: Dictionary) -> Dictionary:

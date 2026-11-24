@@ -380,7 +380,7 @@ func _repair_save_checks() -> void:
  malformed.erase("cash")
  check(RepairDomain.validate_snapshot(malformed) == "incomplete_save", "Validated save schema rejects a missing balance")
  var unsupported: Dictionary = domain.snapshot()
- unsupported["version"] = 3
+ unsupported["version"] = RepairDomain.SAVE_VERSION + 1
  check(RepairDomain.validate_snapshot(unsupported) == "unsupported_version", "Validated save schema rejects unsupported version")
  check(RepairDomain.validate_snapshot(domain.snapshot()).is_empty(), "Current save schema accepts a complete domain snapshot")
 

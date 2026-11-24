@@ -15,20 +15,20 @@ static func save_slot(slot: String, snapshot: Dictionary, explicit_reset: bool =
   var existing: Dictionary = load_slot(slot)
   if not bool(existing.get("ok", false)) and not bool(existing.get("not_found", false)):
    return existing
- return _write_v2(slot, canonical, explicit_reset)
+ return _write_current(slot, canonical, explicit_reset)
 
 static func load_slot(slot: String) -> Dictionary:
  var slot_error: String = _slot_error(slot)
  if not slot_error.is_empty(): return {"ok": false, "error": slot_error}
  if _has_any_v2_artifact(slot):
-  return _load_v2_slot(slot)
+  return _load_active_slot(slot)
  return _load_legacy_slot(slot)
 
-static func _load_v2_slot(slot: String) -> Dictionary:
+static func _load_active_slot(slot: String) -> Dictionary:
  var path: String = _path(slot)
- var primary: Dictionary = _read_v2_snapshot(path)
+ var primary: Dictionary = _read_supported_snapshot(path)
  if bool(primary.get("ok", false)):
-  return {"ok": true, "data": primary["data"], "recovered": false, "source": "primary"}
+  return _complete_supported_load(slot, primary, false, "primary")
  if str(primary.get("error", "")) == "unsupported_version":
   return {"ok": false, "error": "unsupported_version", "source": "primary"}
  var had_primary: bool = FileAccess.file_exists(path)
@@ -45,18 +45,28 @@ static func _load_v2_slot(slot: String) -> Dictionary:
   var candidate: String = path + suffix
   if not FileAccess.file_exists(candidate): continue
   any_exists = true
-  var recovered: Dictionary = _read_v2_snapshot(candidate)
+  var recovered: Dictionary = _read_supported_snapshot(candidate)
   if bool(recovered.get("ok", false)):
    var installed: Dictionary = _install_primary(path, str(recovered["text"]))
    if not bool(installed.get("ok", false)): return installed
    var source: String = "rollback" if suffix == ".rollback" else ("backup" if suffix == ".bak" else "temporary")
-   return {"ok": true, "data": recovered["data"], "recovered": true, "source": source}
+   return _complete_supported_load(slot, recovered, true, source)
   if str(recovered.get("error", "")) == "unsupported_version":
    return {"ok": false, "error": "unsupported_version", "source": "rollback" if suffix == ".rollback" else "backup"}
   var evidence: Dictionary = _preserve_corrupt(candidate)
   if not bool(evidence.get("ok", false)): return evidence
  if not any_exists: return {"ok": false, "not_found": true, "error": "save_not_found"}
  return {"ok": false, "error": "no_valid_save", "detail": primary.get("error", "")}
+
+static func _complete_supported_load(slot: String, loaded: Dictionary, recovered: bool, source: String) -> Dictionary:
+ var data: Dictionary = loaded["data"]
+ if int(data.get("version", 0)) == RepairDomain.V2_SAVE_VERSION:
+  var migrated: Dictionary = RepairDomain.migrate_v2_to_v3(data)
+  if migrated.is_empty(): return {"ok": false, "error": "invalid_legacy_save", "source": source}
+  var committed: Dictionary = _write_current(slot, migrated)
+  if not bool(committed.get("ok", false)): return committed
+  return {"ok": true, "data": migrated, "recovered": recovered, "source": source, "migrated": true}
+ return {"ok": true, "data": data, "recovered": recovered, "source": source}
 
 static func _load_legacy_slot(slot: String) -> Dictionary:
  var primary_path: String = _legacy_path(slot)
@@ -71,9 +81,11 @@ static func _load_legacy_slot(slot: String) -> Dictionary:
   any_exists = true
   var legacy: Dictionary = _read_v1_snapshot(candidate)
   if bool(legacy.get("ok", false)):
-   var migrated: Dictionary = RepairDomain.migrate_v1_to_v2(legacy["data"])
+   var migrated_v2: Dictionary = RepairDomain.migrate_v1_to_v2(legacy["data"])
+   if migrated_v2.is_empty(): return {"ok": false, "error": "invalid_legacy_save"}
+   var migrated: Dictionary = RepairDomain.migrate_v2_to_v3(migrated_v2)
    if migrated.is_empty(): return {"ok": false, "error": "invalid_legacy_save"}
-   var committed: Dictionary = _write_v2(slot, migrated)
+   var committed: Dictionary = _write_current(slot, migrated)
    if not bool(committed.get("ok", false)): return committed
    var source: String = "legacy_primary" if suffix.is_empty() else ("legacy_rollback" if suffix == ".rollback" else ("legacy_backup" if suffix == ".bak" else "legacy_temporary"))
    return {"ok": true, "data": migrated, "recovered": not suffix.is_empty(), "source": source, "migrated": true}
@@ -87,43 +99,48 @@ static func _canonical_snapshot(snapshot: Dictionary) -> Dictionary:
  if not validation.is_empty(): return {}
  var normalized: Dictionary = RepairDomain.normalize_snapshot(snapshot)
  if int(normalized["version"]) == RepairDomain.V1_SAVE_VERSION:
-  return RepairDomain.migrate_v1_to_v2(normalized)
- return normalized if RepairDomain.validate_v2_snapshot(normalized).is_empty() else {}
+  normalized = RepairDomain.migrate_v1_to_v2(normalized)
+  if normalized.is_empty(): return {}
+ if int(normalized["version"]) == RepairDomain.V2_SAVE_VERSION:
+  normalized = RepairDomain.migrate_v2_to_v3(normalized)
+ return normalized if not normalized.is_empty() and RepairDomain.validate_snapshot(normalized).is_empty() else {}
 
-static func _write_v2(slot: String, snapshot: Dictionary, explicit_reset: bool = false) -> Dictionary:
- var validation: String = RepairDomain.validate_v2_snapshot(snapshot)
+static func _write_current(slot: String, snapshot: Dictionary, explicit_reset: bool = false) -> Dictionary:
+ var validation: String = RepairDomain.validate_snapshot(snapshot)
  if not validation.is_empty(): return {"ok": false, "error": validation}
  var directory: String = ProjectSettings.globalize_path(SAVE_DIR)
  var make_error: int = DirAccess.make_dir_recursive_absolute(directory)
  if make_error != OK: return {"ok": false, "error": "directory_write_failed"}
  var path: String = _path(slot)
- if not explicit_reset and (FileAccess.file_exists(path + ".rollback") or (not FileAccess.file_exists(path) and FileAccess.file_exists(path + ".bak"))):
-  var recovery: Dictionary = _load_v2_slot(slot)
-  if not recovery.get("ok", false): return recovery
  var temp: String = path + ".tmp"
  var backup: String = path + ".bak"
  var backup_temp: String = backup + ".tmp"
  var contents: String = JSON.stringify(snapshot, "\t", false)
  var write_result: Dictionary = _write_file(temp, contents)
  if not bool(write_result.get("ok", false)): return write_result
- var verify: Dictionary = _read_v2_snapshot(temp)
+ var verify: Dictionary = _read_snapshot(temp)
  if not bool(verify.get("ok", false)):
   DirAccess.remove_absolute(temp)
   return {"ok": false, "error": "temporary_verify_failed"}
  if FileAccess.file_exists(path):
-  var current: Dictionary = _read_v2_snapshot(path)
+  var current: Dictionary = _read_supported_snapshot(path)
   if bool(current.get("ok", false)):
    var backup_write: Dictionary = _write_file(backup_temp, str(current["text"]))
    if not bool(backup_write.get("ok", false)):
     DirAccess.remove_absolute(temp)
     return {"ok": false, "error": "backup_write_failed"}
-   var backup_check: Dictionary = _read_v2_snapshot(backup_temp)
+   var backup_check: Dictionary = _read_supported_snapshot(backup_temp)
    if not bool(backup_check.get("ok", false)):
     DirAccess.remove_absolute(temp)
     DirAccess.remove_absolute(backup_temp)
     return {"ok": false, "error": "backup_verify_failed"}
    if FileAccess.file_exists(backup):
-    if not _read_v2_snapshot(backup).get("ok", false):
+    var prior_backup: Dictionary = _read_supported_snapshot(backup)
+    if str(prior_backup.get("error", "")) == "unsupported_version" and not explicit_reset:
+     DirAccess.remove_absolute(temp)
+     DirAccess.remove_absolute(backup_temp)
+     return {"ok": false, "error": "unsupported_version"}
+    if not prior_backup.get("ok", false):
      var evidence: Dictionary = _preserve_corrupt(backup)
      if not evidence.get("ok", false): return evidence
     if DirAccess.remove_absolute(backup) != OK: return {"ok": false, "error": "backup_remove_failed"}
@@ -131,13 +148,20 @@ static func _write_v2(slot: String, snapshot: Dictionary, explicit_reset: bool =
     DirAccess.remove_absolute(temp)
     return {"ok": false, "error": "backup_rename_failed"}
   else:
+   if str(current.get("error", "")) == "unsupported_version" and not explicit_reset:
+    DirAccess.remove_absolute(temp)
+    return {"ok": false, "error": "unsupported_version"}
    var preserved: Dictionary = _preserve_corrupt(path)
    if not bool(preserved.get("ok", false)):
     DirAccess.remove_absolute(temp)
     return preserved
  var rollback: String = path + ".rollback"
  if FileAccess.file_exists(rollback):
-  if not _read_v2_snapshot(rollback).get("ok", false):
+  var prior_rollback: Dictionary = _read_supported_snapshot(rollback)
+  if str(prior_rollback.get("error", "")) == "unsupported_version" and not explicit_reset:
+   DirAccess.remove_absolute(temp)
+   return {"ok": false, "error": "unsupported_version"}
+  if not prior_rollback.get("ok", false):
    var evidence: Dictionary = _preserve_corrupt(rollback)
    if not evidence.get("ok", false): return evidence
   if DirAccess.remove_absolute(rollback) != OK: return {"ok": false, "error": "rollback_remove_failed"}
@@ -153,14 +177,14 @@ static func _write_v2(slot: String, snapshot: Dictionary, explicit_reset: bool =
 
 static func _install_primary(path: String, contents: String) -> Dictionary:
  var temp: String = path + ".restore.tmp"
- var existing: Dictionary = _read_v2_snapshot(temp)
+ var existing: Dictionary = _read_supported_snapshot(temp)
  if not existing.get("ok", false) or existing.get("text", "") != contents:
   if FileAccess.file_exists(temp) and not existing.get("ok", false):
    var evidence: Dictionary = _preserve_corrupt(temp)
    if not evidence.get("ok", false): return evidence
   var written: Dictionary = _write_file(temp, contents)
   if not bool(written.get("ok", false)): return written
- var check: Dictionary = _read_v2_snapshot(temp)
+ var check: Dictionary = _read_supported_snapshot(temp)
  if not bool(check.get("ok", false)):
   DirAccess.remove_absolute(temp)
   return {"ok": false, "error": "restore_verify_failed"}
@@ -184,6 +208,11 @@ static func _read_snapshot(path: String) -> Dictionary:
  var raw: Dictionary = _read_raw(path)
  if not bool(raw.get("ok", false)): return raw
  var data: Dictionary = raw["data"]
+ if RepairDomain.is_future_version(data):
+  return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
+ var raw_version: Variant = data.get("version")
+ if typeof(raw_version) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(raw_version)) or floor(float(raw_version)) != float(RepairDomain.SAVE_VERSION):
+  return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
  var validation: String = RepairDomain.validate_snapshot(data)
  if not validation.is_empty(): return {"ok": false, "error": validation, "text": raw["text"]}
  return {"ok": true, "data": RepairDomain.normalize_snapshot(data), "text": raw["text"]}
@@ -191,7 +220,7 @@ static func _read_snapshot(path: String) -> Dictionary:
 static func _read_v1_snapshot(path: String) -> Dictionary:
  var raw: Dictionary = _read_raw(path)
  if not bool(raw.get("ok", false)): return raw
- if RepairDomain.is_future_version(raw["data"]): return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
+ if RepairDomain._is_future_version_for(raw["data"], RepairDomain.V1_SAVE_VERSION): return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
  var validation: String = RepairDomain.validate_v1_snapshot(raw["data"])
  if not validation.is_empty(): return {"ok": false, "error": validation, "text": raw["text"]}
  return {"ok": true, "data": RepairDomain.normalize_v1_snapshot(raw["data"]), "text": raw["text"]}
@@ -199,10 +228,32 @@ static func _read_v1_snapshot(path: String) -> Dictionary:
 static func _read_v2_snapshot(path: String) -> Dictionary:
  var raw: Dictionary = _read_raw(path)
  if not bool(raw.get("ok", false)): return raw
- if RepairDomain.is_future_version(raw["data"]): return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
+ if RepairDomain._is_future_version_for(raw["data"], RepairDomain.V2_SAVE_VERSION): return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
  var validation: String = RepairDomain.validate_v2_snapshot(raw["data"])
  if not validation.is_empty(): return {"ok": false, "error": validation, "text": raw["text"]}
- return {"ok": true, "data": RepairDomain.normalize_snapshot(raw["data"]), "text": raw["text"]}
+ return {"ok": true, "data": RepairDomain.normalize_v2_snapshot(raw["data"]), "text": raw["text"]}
+
+static func _read_supported_snapshot(path: String) -> Dictionary:
+ var raw: Dictionary = _read_raw(path)
+ if not bool(raw.get("ok", false)): return raw
+ var source: Dictionary = raw["data"]
+ if RepairDomain.is_future_version(source): return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
+ var normalized: Dictionary = RepairDomain.normalize_snapshot(source)
+ if typeof(normalized.get("version")) != TYPE_INT:
+  return {"ok": false, "error": "unsupported_version", "text": raw["text"]}
+ var version: int = int(normalized["version"])
+ var validation: String = ""
+ if version == RepairDomain.V2_SAVE_VERSION:
+  validation = RepairDomain.validate_v2_snapshot(source)
+ elif version == RepairDomain.SAVE_VERSION:
+  validation = RepairDomain.validate_snapshot(source)
+ elif version == RepairDomain.V1_SAVE_VERSION:
+  validation = RepairDomain.validate_snapshot(source)
+  if validation.is_empty(): validation = "unsupported_version"
+ else:
+  validation = "unsupported_version"
+ if not validation.is_empty(): return {"ok": false, "error": validation, "text": raw["text"]}
+ return {"ok": true, "data": normalized, "text": raw["text"], "version": version}
 
 static func _read_raw(path: String) -> Dictionary:
  if not FileAccess.file_exists(path): return {"ok": false, "error": "missing"}

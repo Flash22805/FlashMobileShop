@@ -25,6 +25,9 @@ func _initialize() -> void:
 	_check_future_version_write_block()
 	_check_manual_missing_load()
 	_check_reservation_lifecycle()
+	_check_legacy_ledger_metadata()
+	_check_frozen_v2_reader()
+	_check_start_migration_write_failure()
 	_cleanup_all()
 	print("SAVE MIGRATION CHECKS: %d passed, %d failed, %d total" % [checks - failures, failures, checks])
 	quit(1 if failures else 0)
@@ -109,6 +112,11 @@ func _as_v1(snapshot: Dictionary) -> Dictionary:
 	result.erase("reservation")
 	return result
 
+func _as_v2(snapshot: Dictionary) -> Dictionary:
+	var result: Dictionary = snapshot.duplicate(true)
+	result["version"] = 2
+	return result
+
 func _check_migration(label: String, v1: Dictionary) -> void:
 	check(D.validate_v1_snapshot(v1).is_empty(), "valid v1 fixture: " + label)
 	var migrated: Dictionary = D.migrate_v1_to_v2(v1)
@@ -121,11 +129,16 @@ func _check_migration(label: String, v1: Dictionary) -> void:
 	if not v1["order"].is_empty() and v1["order"]["phase"] not in ["offered", "complete", "cancelled", "declined"] and not v1["order"]["battery_installed"] and int(v1["inventory"][D.BATTERY_ID]) == 1:
 		expected = {"order_id": v1["order"]["id"], "item": D.BATTERY_ID, "quantity": 1}
 	check(migrated["reservation"] == expected, "derives reservation: " + label)
+	var migrated_v3: Dictionary = D.migrate_v2_to_v3(migrated)
+	check(not migrated_v3.is_empty() and D.validate_snapshot(migrated_v3).is_empty(), "strict v2 to v3 migration: " + label)
+	for key in ["cash", "inventory", "order", "ledger", "settings", "history", "next_order_id", "next_supply_id", "supplies", "reservation"]:
+		check(migrated_v3[key] == migrated[key], "v2 to v3 preserves %s: %s" % [key, label])
+	check(migrated_v3["version"] == 3, "canonical migration version is v3: " + label)
 	var restored: RepairDomain = D.new()
-	check(restored.restore(v1) and restored.snapshot() == migrated, "v1 restore produces canonical v2: " + label)
-	var serialized: Variant = JSON.parse_string(JSON.stringify(migrated))
+	check(restored.restore(v1) and restored.snapshot() == migrated_v3, "v1 restore produces canonical v3: " + label)
+	var serialized: Variant = JSON.parse_string(JSON.stringify(migrated_v3))
 	var roundtrip: RepairDomain = D.new()
-	check(roundtrip.restore(serialized) and roundtrip.snapshot() == migrated, "v2 JSON roundtrip: " + label)
+	check(roundtrip.restore(serialized) and roundtrip.snapshot() == migrated_v3, "v3 JSON roundtrip: " + label)
 
 func _check_all_progress_masks() -> void:
 	var removal: RepairDomain = D.new()
@@ -158,10 +171,11 @@ func _check_invalid_v1() -> void:
 	invalid["version"] = 99
 	check(D.validate_v1_snapshot(invalid) == "unsupported_version" and D.migrate_v1_to_v2(invalid).is_empty(), "future legacy version is not upgraded")
 	check(D.validate_v1_snapshot({"version":3}) == "incomplete_save", "legacy v1 validator keeps its original required-field precedence")
-	var minimal_future_shapes: Array[Dictionary] = [{"version":3}, {"version":99.0}]
+	var minimal_future_shapes: Array[Dictionary] = [{"version":4}, {"version":99.0}]
 	for future_shape in minimal_future_shapes:
 		check(D.validate_snapshot(future_shape) == "unsupported_version", "public save dispatch identifies a minimal future version before schema checks")
-		check(D.validate_v2_snapshot(future_shape) == "unsupported_version", "v2 validator identifies a minimal future version before schema checks")
+		check(D.validate_v2_snapshot(future_shape) == "unsupported_version", "frozen v2 validator identifies any later version before schema checks")
+	check(D.validate_v2_snapshot({"version":3}) == "unsupported_version", "frozen v2 validator rejects the full supplier version")
 	invalid = valid.duplicate(true)
 	invalid["order"]["phase"] = "complete"
 	check(not D.validate_v1_snapshot(invalid).is_empty() and D.migrate_v1_to_v2(invalid).is_empty(), "impossible v1 phase is rejected")
@@ -203,7 +217,7 @@ func _check_namespace_and_crash_windows() -> void:
 
 	var crash_slot: String = _slot("migtemp")
 	var legacy_empty: Dictionary = _as_v1(D.new().snapshot())
-	var future_snapshot: Dictionary = D.new().snapshot()
+	var future_snapshot: Dictionary = _as_v2(D.new().snapshot())
 	future_snapshot["settings"]["language"] = "en"
 	_write_bytes(S._legacy_path(crash_slot), JSON.stringify(legacy_empty).to_utf8_buffer())
 	_write_text(S._path(crash_slot) + ".tmp", JSON.stringify(future_snapshot))
@@ -268,7 +282,7 @@ func _check_corrupt_recovery() -> void:
 	check(_evidence_has_bytes(S._path(bad_rollback_slot) + ".rollback", "broken rollback".to_utf8_buffer()), "corrupt rollback bytes are retained")
 
 	var malformed_current_slot: String = _slot("malformed")
-	var malformed_current: String = "{\"version\":2}"
+	var malformed_current: String = "{\"version\":3}"
 	_write_text(S._path(malformed_current_slot), malformed_current)
 	_write_text(S._path(malformed_current_slot) + ".bak", JSON.stringify(older))
 	var malformed_recovery: Dictionary = S.load_slot(malformed_current_slot)
@@ -306,8 +320,8 @@ func _check_future_version_write_block() -> void:
 	check(not controller.save_manual() and FileAccess.get_file_as_bytes(S._path(slot)) == future_bytes, "manual save remains blocked")
 	controller.new_game()
 	check(not controller.write_blocked and controller.last_save_ok, "explicit new game clears the write block")
-	var reset: Dictionary = S._read_v2_snapshot(S._path(slot))
-	check(reset.get("ok", false) and reset["data"]["version"] == 2, "explicit reset writes a canonical v2 snapshot")
+	var reset: Dictionary = S._read_snapshot(S._path(slot))
+	check(reset.get("ok", false) and reset["data"]["version"] == 3, "explicit reset writes a canonical v3 snapshot")
 	check(_evidence_has_bytes(S._path(slot), future_bytes), "explicit reset preserves unsupported bytes as evidence")
 	controller.free()
 
@@ -323,7 +337,7 @@ func _check_future_version_write_block() -> void:
 	var future_backup: Dictionary = S.load_slot(future_backup_slot)
 	check(not future_backup.get("ok", false) and future_backup.get("error", "") == "unsupported_version", "future authoritative backup blocks stale v1 migration")
 
-	var future_texts: Array[String] = ["{\"version\":3}", "{\"version\":99.0}"]
+	var future_texts: Array[String] = ["{\"version\":4}", "{\"version\":99.0}"]
 	for future_text in future_texts:
 		var minimal_future_bytes: PackedByteArray = future_text.to_utf8_buffer()
 		var backup_text: String = JSON.stringify(valid_backup)
@@ -333,9 +347,9 @@ func _check_future_version_write_block() -> void:
 		_write_text(S._path(minimal_primary_slot) + ".bak", backup_text)
 		_write_bytes(S._path(minimal_primary_slot), minimal_future_bytes)
 		var minimal_primary: Dictionary = S.load_slot(minimal_primary_slot)
-		check(not minimal_primary.get("ok", false) and minimal_primary.get("error", "") == "unsupported_version", "minimal future v2 primary blocks older backup: " + future_text)
+		check(not minimal_primary.get("ok", false) and minimal_primary.get("error", "") == "unsupported_version", "minimal future v3 primary blocks older backup: " + future_text)
 		var primary_write: Dictionary = S.save_slot(minimal_primary_slot, D.new().snapshot())
-		check(not primary_write.get("ok", false) and primary_write.get("error", "") == "unsupported_version", "minimal future v2 primary blocks normal writes: " + future_text)
+		check(not primary_write.get("ok", false) and primary_write.get("error", "") == "unsupported_version", "minimal future v3 primary blocks normal writes: " + future_text)
 		check(FileAccess.get_file_as_bytes(S._path(minimal_primary_slot)) == minimal_future_bytes and FileAccess.get_file_as_bytes(S._path(minimal_primary_slot) + ".bak") == backup_bytes, "minimal future v2 primary and backup stay byte-identical: " + future_text)
 
 		var minimal_rollback_slot: String = _slot("minroll")
@@ -344,9 +358,9 @@ func _check_future_version_write_block() -> void:
 		_write_bytes(S._path(minimal_rollback_slot) + ".rollback", minimal_future_bytes)
 		_write_text(S._path(minimal_rollback_slot) + ".bak", backup_text)
 		var minimal_rollback: Dictionary = S.load_slot(minimal_rollback_slot)
-		check(not minimal_rollback.get("ok", false) and minimal_rollback.get("error", "") == "unsupported_version", "minimal future v2 rollback blocks older backup: " + future_text)
+		check(not minimal_rollback.get("ok", false) and minimal_rollback.get("error", "") == "unsupported_version", "minimal future v3 rollback blocks older backup: " + future_text)
 		var rollback_write: Dictionary = S.save_slot(minimal_rollback_slot, D.new().snapshot())
-		check(not rollback_write.get("ok", false) and rollback_write.get("error", "") == "unsupported_version", "minimal future v2 rollback blocks normal writes: " + future_text)
+		check(not rollback_write.get("ok", false) and rollback_write.get("error", "") == "unsupported_version", "minimal future v3 rollback blocks normal writes: " + future_text)
 		check(FileAccess.get_file_as_bytes(S._path(minimal_rollback_slot)) == bad_primary_text.to_utf8_buffer() and FileAccess.get_file_as_bytes(S._path(minimal_rollback_slot) + ".rollback") == minimal_future_bytes and FileAccess.get_file_as_bytes(S._path(minimal_rollback_slot) + ".bak") == backup_bytes, "future rollback and compatible backup stay byte-identical: " + future_text)
 
 		var minimal_legacy_slot: String = _slot("minv1")
@@ -379,7 +393,7 @@ func _check_manual_missing_load() -> void:
 	check(controller.domain.snapshot() == initial and not controller.write_blocked, "missing manual load preserves current domain without blocking writes")
 	check(controller.create_offer("New profile") and controller.accept_offer(), "new offer and acceptance autosave after missing manual load")
 	check(controller.save_manual(), "manual save succeeds after missing-profile recovery")
-	var saved: Dictionary = S._read_v2_snapshot(S._path(slot))
+	var saved: Dictionary = S._read_snapshot(S._path(slot))
 	check(saved.get("ok", false) and saved["data"]["order"].get("phase", "") == "diagnose", "post-load autosave contains the accepted profile")
 	controller.queue_free()
 	_cleanup_slot(S.SAVE_DIR, slot)
@@ -429,12 +443,70 @@ func _check_reservation_lifecycle() -> void:
 	check(d.can_apply("install_battery", _battery()).is_empty(), "install accepts the reservation owned by this order")
 	var install_snapshot: Dictionary = d.snapshot()
 	var restored: RepairDomain = D.new()
-	check(restored.restore(JSON.parse_string(JSON.stringify(install_snapshot))) and restored.reserved_for("battery-2"), "install-phase reservation survives v2 roundtrip")
+	check(restored.restore(JSON.parse_string(JSON.stringify(install_snapshot))) and restored.reserved_for("battery-2"), "install-phase reservation survives v3 roundtrip")
 	check(d.apply_action("install_battery", _battery()), "reserved installation commits")
 	check(d.inventory[D.BATTERY_ID] == 0 and d.reservation.is_empty() and _count_kind(d.ledger, "consume") == 1, "install consumes stock and clears reservation exactly once")
 	check(not d.apply_action("install_battery", _battery()) and _count_kind(d.ledger, "consume") == 1, "duplicate install cannot consume twice")
 	check(d.cancel_order() and d.inventory[D.BATTERY_ID] == 0 and d.reservation.is_empty() and _count_kind(d.ledger, "consume") == 1, "cancel after install never refunds or reconsumes")
-	check(D.validate_v2_snapshot(d.snapshot()).is_empty(), "reservation lifecycle remains valid in v2 accounting")
+	check(D.validate_snapshot(d.snapshot()).is_empty(), "reservation lifecycle remains valid in v3 accounting")
+
+func _check_legacy_ledger_metadata() -> void:
+	var d: RepairDomain = D.new()
+	_complete_order(d, "Legacy metadata")
+	var v1: Dictionary = _as_v1(d.snapshot())
+	for index in range(v1["ledger"].size()):
+		v1["ledger"][index]["legacy_metadata"] = {"ordinal": index}
+	v1["ledger"][0]["quantity"] = 1.5
+	check(D.validate_v1_snapshot(v1).is_empty(), "Frozen v1 validator accepts unrelated legacy ledger metadata")
+	var v2: Dictionary = D.migrate_v1_to_v2(v1)
+	check(not v2.is_empty() and D.validate_v2_snapshot(v2).is_empty(), "Frozen v2 validator accepts old ledger metadata")
+	var v3: Dictionary = D.migrate_v2_to_v3(v2)
+	check(not v3.is_empty() and D.validate_snapshot(v3).is_empty(), "v3 migration preserves valid legacy ledger entries")
+	check(v3["ledger"] == v1["ledger"], "Migration preserves legacy metadata and does not normalize unrelated numeric extras")
+
+func _check_frozen_v2_reader() -> void:
+	var slot: String = _slot("oldv2")
+	var path: String = S._path(slot)
+	var v2: Dictionary = _as_v2(D.new().snapshot())
+	_write_text(path, JSON.stringify(v2))
+	var old_read: Dictionary = S._read_v2_snapshot(path)
+	check(old_read.get("ok", false) and old_read["data"]["version"] == 2, "Frozen v2 reader still reads a supported v2 file")
+	var v3: Dictionary = D.new().snapshot()
+	var bytes: PackedByteArray = JSON.stringify(v3).to_utf8_buffer()
+	_write_bytes(path, bytes)
+	var rejected: Dictionary = S._read_v2_snapshot(path)
+	check(not rejected.get("ok", false) and rejected.get("error", "") == "unsupported_version", "Frozen v2 reader refuses the full supplier schema")
+	check(FileAccess.get_file_as_bytes(path) == bytes, "Old v2 reader does not rewrite a v3 profile")
+
+func _check_start_migration_write_failure() -> void:
+	var slot: String = _slot("migrateio")
+	var profile: RepairDomain = D.new()
+	profile.make_offer("Existing v2 progress")
+	profile.accept_offer()
+	profile.buy_battery()
+	profile.apply_action("diagnose", {"tool":"meter", "target":"phone"})
+	var legacy_v2: Dictionary = _as_v2(profile.snapshot())
+	var expected: Dictionary = D.migrate_v2_to_v3(legacy_v2)
+	var primary: String = S._path(slot)
+	var original_bytes: PackedByteArray = JSON.stringify(legacy_v2).to_utf8_buffer()
+	_write_bytes(primary, original_bytes)
+	var obstruction: String = primary + ".tmp"
+	var obstruction_error: int = DirAccess.make_dir_recursive_absolute(obstruction)
+	check(obstruction_error == OK and DirAccess.dir_exists_absolute(obstruction), "Migration write obstruction is installed")
+	var controller: RepairController = C.new()
+	root.add_child(controller)
+	controller.start(slot)
+	check(not controller.last_save_ok and controller.write_blocked, "Any failed existing-profile load blocks startup autosaves")
+	controller.create_offer("Must not replace legacy data")
+	check(not controller.save_manual() and controller.write_blocked, "Failed migration remains protected from manual overwrite")
+	check(FileAccess.get_file_as_bytes(primary) == original_bytes, "Blocked autosaves preserve the original v2 bytes")
+	var removed: int = DirAccess.remove_absolute(obstruction)
+	check(removed == OK, "Migration obstruction can be removed for explicit retry")
+	check(controller.load_manual() and not controller.write_blocked and controller.last_save_ok, "Successful explicit retry load clears startup write block")
+	check(controller.domain.snapshot() == expected, "Retry restores the original v2 progress instead of defaults")
+	controller.free()
+	_cleanup_slot(S.SAVE_DIR, slot)
+	_cleanup_slot(S.LEGACY_SAVE_DIR, slot)
 
 func _open_until_install(d: RepairDomain) -> void:
 	d.make_offer("Work")
