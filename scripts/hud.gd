@@ -371,11 +371,12 @@ func refresh() -> void:
  title.text = ShopLocale.text("repair_workspace" if repair_mode else ("phone" if phone_mode else "shop"))
  status.text = ShopLocale.text(status_key)
  status.visible = not (repair_mode and status_key in ["repair_select_tool", "repair_step_updated"])
+ hint.add_theme_font_size_override("font_size", 26 if repair_mode else 17)
+ status.add_theme_font_size_override("font_size", 26 if repair_mode else 22)
  if repair_mode:
-  hint.text = ShopLocale.text("phase_" + phase) if not phase.is_empty() else ShopLocale.text("repair_hint")
-  var tools_ru: Dictionary = {"ph000":"PH000 отвёртка", "spudger":"Нейлоновая лопатка", "plastic_pick":"Медиатор", "tweezers":"Пинцет", "meter":"Мультиметр"}
-  var tools_en: Dictionary = {"ph000":"PH000 driver", "spudger":"Nylon spudger", "plastic_pick":"Plastic pick", "tweezers":"Tweezers", "meter":"Multimeter"}
-  hint.text += "\n" + ("Инструмент: " if ShopLocale.language == "ru" else "Tool: ") + str((tools_ru if ShopLocale.language == "ru" else tools_en).get(selected_tool, "—"))
+  status.text = RepairGuidance.title_for(order)
+  status.visible = true
+  hint.text = RepairGuidance.help_for(order, selected_tool, int(current_state.get("inventory", {}).get(RepairDomain.BATTERY_ID, 0)))
  else:
   hint.text = ShopLocale.text("phone_hint" if phone_mode else "hint")
  action.text = ShopLocale.text("enter_repair" if action.has_meta("near_bench") and _has_active_order() else ("inspect" if action.has_meta("near_bench") else "bench"))
@@ -398,7 +399,7 @@ func refresh() -> void:
  var stock_count: int = int(current_state.get("inventory", {}).get(RepairDomain.BATTERY_ID, 0))
  purchase_button.text = ShopLocale.text("purchase_battery") if stock_count == 0 else ShopLocale.text("battery_in_tray")
  purchase_button.disabled = stock_count > 0
- purchase_button.visible = phase in ["diagnose", "remove_cover", "remove_screws", "disconnect_flex", "remove_battery", "install_battery"]
+ purchase_button.visible = stock_count == 0 and phase in ["diagnose", "remove_cover", "remove_screws", "disconnect_flex", "remove_battery", "install_battery"]
  inspect_button.visible = not repair_mode
  inspect_button.text = ShopLocale.text("inspect_from_repair")
  issue_button.text = ShopLocale.text("issue_order")

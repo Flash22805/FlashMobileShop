@@ -5,7 +5,7 @@ signal hint_changed(message_key: String)
 
 const DRAG_THRESHOLD: float = 14.0
 const HIT_RADIUS: float = 48.0
-const SCREW_HIT_RADIUS: float = 24.0
+const SCREW_HIT_RADIUS: float = 48.0
 const SCREW_TURN: float = PI * 1.65
 
 var phone: PhoneInspection
@@ -39,6 +39,9 @@ var incorrect_tag: Label3D
 var original_part_transforms: Dictionary = {}
 var connector_home: Vector3 = Vector3.ZERO
 var tray_center: Vector3 = Vector3(2.38, 1.055, -3.42)
+var phone_home_bounds: AABB
+var guidance: RepairGuidance
+var focused_screw: int = -1
 var camera_aspect_scale: float = 1.0
 var original_zoom_bounds: Array[float] = []
 
@@ -47,6 +50,12 @@ func build(phone_view: PhoneInspection, shop: ShopEnvironment, view_camera: Shop
  environment = shop
  camera = view_camera
  controller = session
+ var layer := CanvasLayer.new()
+ layer.layer = 0
+ add_child(layer)
+ guidance = RepairGuidance.new()
+ guidance.workspace = self
+ layer.add_child(guidance)
  get_viewport().size_changed.connect(_resize_camera)
  for mesh in environment.meshes: shop_visibility[mesh.get_path()] = mesh.visible
  _build_tools()
@@ -76,6 +85,7 @@ func enter() -> void:
  hint_changed.emit("repair_select_tool")
 
 func exit() -> void:
+ abort_in_flight()
  if active:
   camera.min_orthographic_size = original_zoom_bounds[0]
   camera.max_orthographic_size = original_zoom_bounds[1]
@@ -85,6 +95,8 @@ func exit() -> void:
  if controller != null: controller.cancel_pending()
  busy = false
  active = false
+ focused_screw = -1
+ if guidance != null: guidance.hide()
  selected_tool = ""
  pointer_candidate.clear()
  pointer_dragging = false
@@ -134,6 +146,7 @@ func rebuild_from_state() -> void:
  else:
   if bool(state.get("battery_removed", false)): _park("Battery", _tray_point(3))
  _update_battery_variants(state)
+ focused_screw = pending_screw()
 
 func handle_pointer_event(event: InputEvent) -> bool:
  if not active or busy or get_tree().paused: return false
@@ -194,30 +207,50 @@ func _pointer_down(screen: Vector2) -> bool:
  pointer_dragging = false
  screw_rotation = 0.0
  if str(candidate.get("kind", "")) == "screw":
-  var center: Vector2 = camera.unproject_position(candidate["node"].global_position)
+  focused_screw = int(candidate["index"])
+  var center: Vector2 = guidance.wheel_center() if candidate.get("assisted", false) else camera.unproject_position(candidate["node"].global_position)
   screw_last_angle = atan2(screen.y - center.y, screen.x - center.x)
+  if candidate.get("assisted", false): pointer_candidate["wheel_tracking"] = screen.distance_to(center) >= 70 and screen.distance_to(center) <= 130
  return true
 
 func _pointer_move(screen: Vector2) -> void:
  if pointer_candidate.is_empty(): return
  pointer_dragging = pointer_dragging or pointer_origin.distance_to(screen) >= DRAG_THRESHOLD
  if pointer_dragging and str(pointer_candidate.get("kind", "")) == "screw":
-  var center: Vector2 = camera.unproject_position(pointer_candidate["node"].global_position)
+  var center: Vector2 = guidance.wheel_center() if pointer_candidate.get("assisted", false) else camera.unproject_position(pointer_candidate["node"].global_position)
   var angle: float = atan2(screen.y - center.y, screen.x - center.x)
-  screw_rotation += absf(wrapf(angle - screw_last_angle, -PI, PI))
+  if pointer_candidate.get("assisted", false):
+   var on_ring: bool = screen.distance_to(center) >= 70 and screen.distance_to(center) <= 130
+   if not on_ring or not pointer_candidate.get("wheel_tracking", false):
+    screw_rotation = 0.0
+    screw_last_angle = angle
+    pointer_candidate["wheel_tracking"] = on_ring
+    pointer_last = screen
+    return
+  var delta: float = wrapf(angle - screw_last_angle, -PI, PI)
   screw_last_angle = angle
+  # A straight stroke through the center has an undefined angle; it is not a turn.
+  if absf(delta) > PI * 0.6 or screen.distance_to(center) < 4.0:
+   screw_rotation = 0.0
+   pointer_last = screen
+   return
+  screw_rotation += delta
   var screw: Node3D = pointer_candidate["node"]
-  screw.rotation.y += wrapf(angle - atan2(pointer_last.y - center.y, pointer_last.x - center.x), -PI, PI)
+  screw.rotation.y += delta
  elif pointer_dragging:
   var node: Node3D = pointer_candidate["node"]
-  if pointer_candidate.get("tool", "") != "meter":
-   var ray_origin: Vector3 = camera.project_ray_origin(screen)
-   var ray_normal: Vector3 = camera.project_ray_normal(screen)
-   var point: Variant = Plane(Vector3.UP, _mat_surface() + 0.001).intersects_ray(ray_origin, ray_normal)
-   if point != null:
-    var middle: Vector3 = _mat_center()
-    node.global_position = Vector3(clampf(point.x, middle.x - 0.57, middle.x + 0.57), point.y, clampf(point.z, middle.z - 0.55, middle.z + 0.61))
-    _ground_node(node)
+  var ray_origin: Vector3 = camera.project_ray_origin(screen)
+  var ray_normal: Vector3 = camera.project_ray_normal(screen)
+  var held_meter: bool = pointer_candidate.get("tool", "") == "meter"
+  var drag_height: float = _mat_surface() + 0.001
+  if held_meter:
+   var bounds: AABB = _world_bounds(node)
+   drag_height = phone_home_bounds.end.y + 0.02 + node.global_position.y - bounds.position.y
+  var point: Variant = Plane(Vector3.UP, drag_height).intersects_ray(ray_origin, ray_normal)
+  if point != null:
+   var middle: Vector3 = _mat_center()
+   node.global_position = Vector3(clampf(point.x, middle.x - 0.57, middle.x + 0.57), point.y, clampf(point.z, middle.z - 0.55, middle.z + 0.61))
+   if not held_meter: _ground_node(node)
  pointer_last = screen
 
 func _pointer_up(screen: Vector2) -> void:
@@ -225,7 +258,7 @@ func _pointer_up(screen: Vector2) -> void:
  var moving: Node3D = candidate.get("node")
  if is_instance_valid(moving): moving.global_transform = drag_transform
  var was_dragging: bool = pointer_dragging or pointer_origin.distance_to(screen) >= DRAG_THRESHOLD
- var rotation_amount: float = screw_rotation
+ var rotation_amount: float = absf(screw_rotation)
  pointer_candidate.clear()
  pointer_kind = ""
  pointer_index = -1
@@ -246,13 +279,13 @@ func _pointer_up(screen: Vector2) -> void:
     hint_changed.emit("drop_on_phone")
   return
  if kind == "screw":
-  if not was_dragging or rotation_amount < SCREW_TURN:
+  if not was_dragging or rotation_amount < (RepairGuidance.WHEEL_TURN if candidate.get("assisted", false) else SCREW_TURN):
    hint_changed.emit("turn_screw")
    return
   var index: int = int(candidate.get("index", -1))
   var phase: String = str(controller.domain.order.get("phase", ""))
   var action: String = "tighten_screw" if phase == "tighten_screws" else "remove_screw"
-  if action == "tighten_screw" and not _near_part(screen, candidate["home"], 30.0):
+  if action == "tighten_screw" and not candidate.get("assisted", false) and not _near_part(screen, candidate["home"], 30.0):
    hint_changed.emit("drop_on_phone")
    rebuild_from_state()
    return
@@ -265,7 +298,7 @@ func _pointer_up(screen: Vector2) -> void:
    return
   _dispatch_part_drag(candidate, screen)
 
-func _dispatch_part_drag(candidate: Dictionary, screen: Vector2) -> void:
+func _part_drag_spec(candidate: Dictionary) -> Dictionary:
  var phase: String = str(controller.domain.order.get("phase", ""))
  var kind: String = str(candidate.get("part", ""))
  var action: String = ""
@@ -303,19 +336,19 @@ func _dispatch_part_drag(candidate: Dictionary, screen: Vector2) -> void:
    payload_part = "replacement_battery"
    family = RepairDomain.FAMILY_ID if kind == "replacement_battery" else "astra_one_xl"
   _:
-   return
- if target == "tray" and not _near_part(screen, dest, 64.0):
-  hint_changed.emit("drop_in_tray")
-  return
- if target == "phone" and not _near_part(screen, dest, 105.0):
-  hint_changed.emit("drop_on_phone")
-  return
- if target == "connector" and not _near_part(screen, dest, 46.0):
-  hint_changed.emit("drop_on_phone")
-  return
+   return {}
  var payload := {"tool": selected_tool, "part": payload_part, "target": target}
  if not family.is_empty(): payload["family"] = family
- _start_action(action, payload, candidate.get("node") as Node3D, dest)
+ return {"action": action, "payload": payload, "destination": dest, "rect": phone_drop_rect() if target == "phone" else drop_rect(dest, 46.0 if target == "connector" else 64.0)}
+
+func _dispatch_part_drag(candidate: Dictionary, screen: Vector2) -> void:
+ var spec: Dictionary = _part_drag_spec(candidate)
+ if spec.is_empty(): return
+ var target: String = spec["payload"]["target"]
+ if not spec["rect"].has_point(screen):
+  hint_changed.emit("drop_in_tray" if target == "tray" else "drop_on_phone")
+  return
+ _start_action(spec["action"], spec["payload"], candidate.get("node") as Node3D, spec["destination"])
 
 func _start_action(action: String, payload: Dictionary, moving_node: Node3D, destination: Vector3) -> void:
  if not controller.prepare_action(action, payload): return
@@ -353,6 +386,24 @@ func _finish_action(ticket: int) -> void:
 func _candidate_at(screen: Vector2) -> Dictionary:
  var state: Dictionary = controller.domain.order
  if state.is_empty(): return {}
+ var pending: int = pending_screw()
+ if pending >= 0:
+  var nearest_screw: Dictionary = {}
+  var best_distance: float = INF
+  for index in range(8):
+   if not screw_pending(index): continue
+   var screw: Node3D = phone.find_part("Screw_%02d" % index)
+   var distance: float = _screen_distance(screen, screw.global_position)
+   if distance <= SCREW_HIT_RADIUS and distance < best_distance:
+    best_distance = distance
+    nearest_screw = screw_candidate(index)
+  # Exact head preserves direct gestures; the visible wheel precedes expanded hits.
+  if best_distance <= 24.0: return nearest_screw
+  if guidance.wheel_hit(screen):
+   var result: Dictionary = screw_candidate(focused_screw if screw_pending(focused_screw) else pending)
+   result["assisted"] = true
+   return result
+  if not nearest_screw.is_empty(): return nearest_screw
  var candidates: Array[Dictionary] = []
  for tool_name in tool_nodes:
   var tool_node: Node3D = tool_nodes[tool_name]
@@ -367,7 +418,7 @@ func _candidate_at(screen: Vector2) -> Dictionary:
  if opened:
   for index in range(8):
    var screw: Node3D = phone.find_part("Screw_%02d" % index)
-   if screw != null and screw.is_visible_in_tree():
+   if screw != null and screw.is_visible_in_tree() and screw_pending(index):
     candidates.append({"kind": "screw", "index": index, "node": screw, "home": original_part_transforms[str(screw.name)].origin})
  if replacement_battery != null and replacement_battery.is_visible_in_tree() and not bool(state.get("battery_installed", false)):
   candidates.append({"kind": "replacement", "part": "replacement_battery", "node": replacement_battery})
@@ -395,7 +446,7 @@ func _screen_distance(screen: Vector2, world: Vector3) -> float:
  return camera.unproject_position(world).distance_to(screen)
 
 func _near_phone(screen: Vector2) -> bool:
- return _near_part(screen, phone.center, 75.0)
+ return phone_drop_rect().has_point(screen)
 
 func _near_part(screen: Vector2, position: Vector3, tolerance: float) -> bool:
  return not camera.is_position_behind(position) and camera.unproject_position(position).distance_to(screen) <= tolerance
@@ -516,6 +567,7 @@ func _cache_part_transforms() -> void:
   var name: String = "Screw_%02d" % index
   var part: Node3D = phone.find_part(name)
   if part != null: original_part_transforms[name] = part.global_transform
+ phone_home_bounds = _world_bounds(phone.find_part("BackCover"))
  if replacement_battery != null:
   replacement_battery.queue_free()
   replacement_battery = null
@@ -707,3 +759,47 @@ func _configure_family_tag(tag: Label3D, family: String, tint: Color) -> void:
  tag.modulate = tint
  tag.pixel_size = 0.00025
  tag.position = Vector3(0, 0.002, 0)
+
+func screw_pending(index: int) -> bool:
+ if index < 0 or index >= 8: return false
+ var state: Dictionary = controller.domain.order
+ var phase: String = str(state.get("phase", ""))
+ if phase not in ["remove_screws", "tighten_screws"]: return false
+ return (int(state.get("removed_screws" if phase == "remove_screws" else "tightened_screws", 0)) & (1 << index)) == 0
+
+func pending_screw() -> int:
+ for index in range(8):
+  if screw_pending(index): return index
+ return -1
+
+func screw_candidate(index: int) -> Dictionary:
+ var node: Node3D = phone.find_part("Screw_%02d" % index)
+ return {"kind": "screw", "index": index, "node": node, "home": original_part_transforms[str(node.name)].origin}
+
+func phone_drop_rect() -> Rect2:
+ # Cached world-space bounds stay at the phone even while its cover is held/parked.
+ var bounds := Rect2(camera.unproject_position(phone_home_bounds.position), Vector2.ZERO)
+ for x in [phone_home_bounds.position.x, phone_home_bounds.end.x]:
+  for y in [phone_home_bounds.position.y, phone_home_bounds.end.y]:
+   for z in [phone_home_bounds.position.z, phone_home_bounds.end.z]:
+    bounds = bounds.expand(camera.unproject_position(Vector3(x,y,z)))
+ return bounds.grow(8.0)
+
+func drop_rect(world: Vector3, radius: float) -> Rect2:
+ return Rect2(camera.unproject_position(world) - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+
+func guided_drop_valid(screen: Vector2) -> bool:
+ return guided_drop_reason(screen) == "guide_valid_drop"
+
+# Pure preview: use the same geometry, action and payload as release.
+func guided_drop_reason(screen: Vector2) -> String:
+ if pointer_candidate.is_empty() or not pointer_dragging or busy or get_tree().paused: return "guide_invalid_drop"
+ if pointer_candidate.get("kind", "") == "tool":
+  if pointer_candidate.get("tool", "") != "meter" or not _near_phone(screen): return "guide_invalid_drop"
+  var action: String = "diagnose" if str(controller.domain.order.get("phase", "")) == "diagnose" else "quality_test"
+  var reason: String = controller.domain.can_apply(action, {"tool":"meter", "target":"phone"})
+  return "guide_valid_drop" if reason.is_empty() else reason
+ var spec: Dictionary = _part_drag_spec(pointer_candidate)
+ if spec.is_empty() or not spec["rect"].has_point(screen): return "guide_invalid_drop"
+ var reason: String = controller.domain.can_apply(spec["action"], spec["payload"])
+ return "guide_valid_drop" if reason.is_empty() else reason

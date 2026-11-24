@@ -86,6 +86,7 @@ func _ready() -> void:
  workspace = workspace_scene.instantiate() as RepairWorkspace
  add_child(workspace)
  workspace.build(phone, environment, camera, session)
+ workspace.guidance.hud = hud
  workspace.hint_changed.connect(func(key: String):
   hud.selected_tool = workspace.selected_tool
   hud.show_status(key))

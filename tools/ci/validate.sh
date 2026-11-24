@@ -15,6 +15,8 @@ python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/backend.log" --timeout 120 -- 
   "$GODOT_BIN" --headless --path . --script res://tests/run_backend.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/pointer.log" --timeout 240 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_pointer.gd
+python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/repair-ux.log" --timeout 120 -- \
+  "$GODOT_BIN" --headless --path . --script res://tests/run_repair_ux.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/mobile-ui.log" --timeout 180 -- \
   "$GODOT_BIN" --headless --path . --script res://tests/run_mobile_ui.gd
 python3 tools/ci/run_logged.py --log "$CI_LOG_DIR/customer-routes.log" --timeout 180 -- \
