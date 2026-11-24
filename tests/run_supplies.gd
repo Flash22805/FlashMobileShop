@@ -437,4 +437,3 @@ func _cleanup_slot(slot: String) -> void:
 		for name in DirAccess.get_files_at(absolute):
 			if str(name).begins_with(slot + ".json"):
 				DirAccess.remove_absolute(absolute.path_join(str(name)))
-
